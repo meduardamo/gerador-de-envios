@@ -8268,6 +8268,23 @@
    "parecerLink": ""
   },
   {
+   "casa": "SF",
+   "dia": "2026-12-02",
+   "ordem": "14:30",
+   "hora": "14h30",
+   "colegiado": "COMISSÃO MISTA DA MEDIDA PROVISÓRIA N° 1399, DE 2026 (CMMPV 1399/2026)",
+   "reuniaoLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/2883/reuniao/15121",
+   "situacao": "",
+   "reuniao": "Instalação e Eleição",
+   "id": "SF-15121-19483",
+   "tipo": "evento",
+   "rotulo": "Instalação e Eleição",
+   "titulo": "Instalação e Eleição",
+   "tituloLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/2883/reuniao/15121",
+   "ementa": "Instalação da comissão e eleição de Presidente e Vice-Presidente.",
+   "convidados": []
+  },
+  {
    "casa": "CD",
    "dia": "2026-12-03",
    "hora": "9h",
@@ -8441,7 +8458,7 @@
   }
  ],
  "erros": [],
- "coletadoEm": "30/11 07:45",
+ "coletadoEm": "30/11 09:00",
  "idsSegunda": [
   "SF-15085-19436",
   "SF-PLEN-585268",
@@ -8864,7 +8881,8 @@
   "SF-15097-19455",
   "SF-15107-19468",
   "SF-PLEN-598969",
-  "SF-PLEN-600667"
+  "SF-PLEN-600667",
+  "SF-15121-19483"
  ],
  "coletadoSegunda": "30/11 07:00"
 }
