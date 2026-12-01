@@ -550,8 +550,257 @@ def _ler_dou_pdf(doc) -> list[dict]:
     return [a for a in out if a["clientes"]]
 
 
+# ─── Audiências públicas (relatórios da equipe, colados na Divisão) ──────────
+# Na Divisão: uma frase sobre a audiência com o link do relatório e, embaixo, os clientes que recebem.
+_TIT_AUDIENCIAS = re.compile(r"^\W*audi[êe]ncias?\s+p[úu]blicas?\b[^.]{0,30}$", re.I)
+_CHAMADA = re.compile(r"\b(?:veja|leia|acesse|confira|baixe)\b", re.I)
+
+
+def _clientes_da_linha(t: str) -> tuple[list[tuple[str, bool]], list[str]]:
+    """Linha só de clientes separados por espaço, vírgula ou barra: 'INFINIS COLETIVO UNFPA?'.
+    Devolve (clientes, nomes que não reconheceu). Nome desconhecido só passa em linha toda em maiúsculas
+    que tenha ao menos um cliente; fora disso a linha é texto e volta ([], [])."""
+    s = re.sub(r"\([^)]*\)", " ", (t or "").replace("\u200b", " "))
+    s = re.sub(r"^[●·•\s]*(?:clientes?|para)\s*[:=]", " ", s, flags=re.I)
+    s = re.sub(r"\s+\?", "?", s).strip(" .:")
+    if not s or len(s) > 90 or re.search(r"https?://", s):
+        return [], []
+    for nome, curto in (("coletivo feminista", "coletivo"), ("vital strategies", "vital"),
+                        ("instituto desiderata", "desiderata")):
+        s = re.sub(nome, curto, s, flags=re.I)
+    clis, fora = [], []
+    for w in re.split(r"[\s,;/|+&●·•–—-]+", s):
+        nome = re.sub(r"[?.:()*]", "", w).strip().lower()
+        if not nome or nome == "e":
+            continue
+        if nome == "todos":
+            achados = [] if "?" in w else list(CLIENTES)
+        elif nome in _APELIDOS:
+            achados = [_APELIDOS[nome]]
+        else:
+            fora.append(w.strip("?.:"))
+            continue
+        clis += [(c, "?" in w) for c in achados if c not in [x for x, _ in clis]]
+    if not clis or (fora and not s.isupper()):
+        return [], []
+    return clis, fora
+
+
+def _sai_das_audiencias(t: str, tem_link: bool) -> bool:
+    """Título de outra seção da Divisão depois das audiências (CLIPPING, DOU, SAÚDE GERAL...)."""
+    if tem_link or len(t) >= 120:
+        return False
+    if re.match(r"^\W*(?:clipping\b|dou\b|di[áa]rio oficial)", t, re.I):
+        return True
+    return (t.isupper() and sum(c.isalpha() for c in t) >= 8 and not _clientes_da_linha(t)[0]
+            and not re.match(r"^\W*(?:AUDI|COMISS|SEMIN|REUNI|F[ÓO]RUM|CONFER)", t))
+
+
+def _md_link(texto: str, url: str) -> str:
+    """Trecho com link no formato [trecho](url), o mesmo do link posto à mão."""
+    nu = texto.strip()
+    if not nu:
+        return texto
+    a, b = texto[:len(texto) - len(texto.lstrip())], texto[len(texto.rstrip()):]
+    url = url.strip().replace("(", "%28").replace(")", "%29")
+    return f"{a}[{nu.replace('[', '').replace(']', '')}]({url}){b}"
+
+
+def _md_de_pedacos(pedacos: list[tuple[str, str | None]]) -> str:
+    """[(texto, url)] -> texto com [trecho](url); pedaços vizinhos do mesmo link viram um só."""
+    juntos: list[list] = []
+    for txt, url in pedacos:
+        if juntos and juntos[-1][1] == url:
+            juntos[-1][0] += txt
+        else:
+            juntos.append([txt, url])
+    # o Docs põe link no endereço colado: vale como endereço cru
+    md = "".join((f" {u} " if re.match(r"\s*(?:https?://|www\.)", t) else _md_link(t, u)) if u else t for t, u in juntos)
+    if not _RX_LINK.search(md):  # endereço colado no texto: vira link na frase "Veja o relatório completo aqui"
+        md = re.sub(r"(?:\bveja o relat[óo]rio completo(?:\s+aqui)?\s*[:.]?\s*)?(https?://\S+)",
+                    lambda m: _md_link("Veja o relatório completo aqui", m[1].rstrip(".,;")) + ". ", md, flags=re.I)
+    return re.sub(r"\s+", " ", md.replace("\u200b", "")).strip()
+
+
+_FIM_FRASE = re.compile(r"(?<!\bDr)(?<!\bDra)(?<!\bDep)(?<!\bSen)(?<!\bMin)(?<!\bart)(?<!\bn)[.!?]\s+(?=[A-ZÀ-Ú\[])")
+
+
+def _audiencia(md: str) -> dict:
+    """Frase da audiência no título (negrito) e o link do relatório no texto, como nas sínteses enviadas."""
+    md = re.sub(r"^[●·•*\s-]+", "", md)
+    m = _RX_LINK.search(md)
+    corpo, resto = md, ""
+    if m:
+        antes = md[:m.start()]
+        cham = [x.start() for x in _CHAMADA.finditer(antes)]
+        fins = [x.end() for x in _FIM_FRASE.finditer(md[:m.start() + 1])]
+        corte = max(cham[-1:] + fins[-1:], default=len(antes) if antes.strip() else 0)
+        corpo, resto = md[:corte].strip(), md[corte:].strip()
+        if not corpo:  # a frase inteira está com link
+            corpo, resto = m[1], (md[m.end():].strip(" .") + f" [Veja o relatório completo aqui]({m[2]}).").strip()
+        if re.fullmatch(r"(?:veja o relat[óo]rio completo(?: aqui)?\W*)+", sem_links(resto), re.I):
+            resto = f"[Veja o relatório completo aqui]({m[2]})."
+    corpo = sem_links(corpo).strip(" -–:")
+    f = _FIM_FRASE.search(corpo)
+    if f:  # mais de uma frase: só a primeira é título
+        corpo, resto = corpo[:f.start()], (corpo[f.end():].strip() + " " + resto).strip()
+        if "[" in resto:
+            i = resto.index("[")
+            if i and resto[i - 1] not in " (":
+                resto = resto[:i] + " " + resto[i:]
+    return {"titulo": re.sub(r"\s+([.,;])", r"\1", corpo).rstrip(" ."), "texto": resto,
+            "url": m[2] if m else "", "clientes": [], "nao_lidos": []}
+
+
+def montar_audiencias(linhas: list[list[tuple[str, str | None]]]) -> list[dict]:
+    """Linhas da seção AUDIÊNCIAS PÚBLICAS, cada uma em pedaços (texto, link) -> audiências com clientes."""
+    out: list[dict] = []  # {"md", "clientes", "nao_lidos"}
+    for pedacos in linhas:
+        md = _md_de_pedacos(pedacos)
+        if _so_marcador(md):
+            continue
+        clis, fora = _clientes_da_linha(md)
+        if clis:
+            if out:
+                tem = [c for c, _ in out[-1]["clientes"]]
+                out[-1]["clientes"] += [x for x in clis if x[0] not in tem]
+                out[-1]["nao_lidos"] += fora
+            continue
+        # cliente no fim da própria linha: "... aqui. INFINIS COLETIVO" ou "... aqui (Infinis, Coletivo)"
+        m = (re.search(r"(?<!\])[(\[]([^()\[\]]{3,90})[)\]]\W*$", md)
+             or re.search(r"(?<=[.!?:|)\]])\s*([^()\[\].!|]{3,90})$", md))
+        if m:
+            dentro = re.sub(r"^\W*(?:clientes?|para)\s*[:=]", "", m[1], flags=re.I)
+            clis, fora = _clientes_da_linha(dentro)
+            if clis and not fora:
+                md = md[:m.start()].rstrip(" |")
+            else:
+                clis = []
+        atual = out[-1] if out else None
+        continua = (atual is not None and not atual["clientes"] and not _RX_LINK.search(atual["md"])
+                    and (_CHAMADA.match(md) or md.startswith("[") or re.match(r"(?:relat[óo]rio|link)\b", md, re.I)))
+        if continua:
+            atual["md"] += " " + md
+            atual["clientes"] = clis
+        else:
+            out.append({"md": md, "clientes": clis, "nao_lidos": []})
+    return [{**_audiencia(a["md"]), "clientes": a["clientes"], "nao_lidos": a["nao_lidos"]} for a in out]
+
+
+def _pedacos_docx(el, rels) -> list[list[tuple[str, str | None]]]:
+    """Linhas do parágrafo (a quebra simples do Docs separa) em pedaços (texto, link)."""
+    W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    linhas: list[list] = [[]]
+
+    def anda(no, url):
+        for f in no:
+            if f.tag == W + "hyperlink":
+                rid = f.get(R + "id")
+                anda(f, rels[rid].target_ref if rid and rid in rels and rels[rid].is_external else url)
+            elif f.tag == W + "t":
+                linhas[-1].append((f.text or "", url))
+            elif f.tag == W + "tab":
+                linhas[-1].append((" ", url))
+            elif f.tag in (W + "br", W + "cr"):
+                linhas.append([])
+            elif f.tag not in (W + "pPr", W + "rPr", W + "del"):
+                anda(f, url)
+    anda(el, None)
+    return linhas
+
+
+def _audiencias_pdf(doc) -> list[dict]:
+    import fitz
+    linhas, dentro, ativo, quebrou = [], False, False, False
+    for pg in doc:
+        links = [(fitz.Rect(l["from"]), l["uri"]) for l in pg.get_links() if l.get("uri")]
+        palavras = pg.get_text("words")  # x0, y0, x1, y1, texto, bloco, linha
+        margem = max((w[2] for w in palavras), default=0)
+        por_linha: dict[tuple, list] = {}
+        for w in palavras:
+            por_linha.setdefault((w[5], w[6]), []).append(w)
+        # o Docs às vezes corta a linha visual no link: junta o que está na mesma altura
+        visuais: list[list] = []
+        for ws in sorted(por_linha.values(), key=lambda ws: (min(w[1] for w in ws), min(w[0] for w in ws))):
+            y0, y1 = min(w[1] for w in ws), max(w[3] for w in ws)
+            if visuais and abs((y0 + y1) / 2 - visuais[-1][0]) < 4:
+                visuais[-1][1] += ws
+            else:
+                visuais.append([(y0 + y1) / 2, list(ws)])
+        y_ant = None
+        for y_meio, ws in visuais:
+            if y_ant is not None and y_meio - y_ant > 1.9 * max(w[3] - w[1] for w in ws):  # linha em branco no meio
+                quebrou = False
+            y_ant = y_meio
+            ws.sort(key=lambda w: w[0])
+            texto = " ".join(w[4] for w in ws).replace("\u200b", "").strip()
+            if _so_marcador(texto):
+                quebrou = False
+                continue
+            if texto.lower().startswith("modelo"):
+                ativo = True
+            if dentro and _FIM_NOTICIAS.match(texto):
+                return montar_audiencias(linhas)
+            ped = []
+            for w in ws:
+                cx, cy = (w[0] + w[2]) / 2, (w[1] + w[3]) / 2
+                ped.append((w[4].replace("\u200b", ""),
+                            next((u for r, u in links if r.x0 <= cx <= r.x1 and r.y0 <= cy <= r.y1), None)))
+            tem_link = any(u for _, u in ped)
+            if not dentro:
+                dentro = ativo and not tem_link and bool(_TIT_AUDIENCIAS.match(texto))
+                continue
+            if _sai_das_audiencias(texto, tem_link):
+                dentro = False
+                continue
+            com_esp = []
+            for i, (t, u) in enumerate(ped):  # o espaço entre duas palavras do mesmo link fica no link
+                com_esp.append((t, u))
+                if i + 1 < len(ped):
+                    com_esp.append((" ", u if ped[i + 1][1] == u else None))
+            if quebrou and linhas and not _clientes_da_linha(texto)[0] and not re.match(r"^[●•]", texto):
+                ult = linhas[-1][-1][1] if linhas[-1] else None
+                linhas[-1] += [(" ", ult if ped[0][1] == ult else None)] + com_esp
+            else:
+                linhas.append(com_esp)
+            # continua na linha seguinte a que chegou à margem direita ou parou no meio da frase
+            quebrou = (not _clientes_da_linha(texto)[0]
+                       and (ws[-1][2] >= margem - 60 or not re.search(r"[.!?]$", texto)))
+    return montar_audiencias(linhas)
+
+
+def audiencias_do_cliente(auds: list[dict], cliente: str) -> list[dict]:
+    """Audiências da Divisão marcadas para o cliente, já como bullet (título, texto, seção)."""
+    out = []
+    for a in auds or []:
+        duv = next((bool(d) for c, d in a["clientes"] if c == cliente), None)
+        if duv is not None:
+            out.append({"url": a.get("url", ""), "titulo": a["titulo"], "texto": a["texto"], "documentos": [],
+                        "duvida": duv, "secao": secao_da_audiencia(a, cliente)})
+    return out
+
+
+_AREA_IDEC = [
+    ("Telecomunicações e Direitos Digitais", r"digita|internet|plataformas?\b|intelig[êe]ncia artificial|\bIA\b|telecom|telefon|anatel|anpd|prote[çc][ãa]o de dados|on-?line"),
+    ("Alimentação Adequada e Saudável", r"aliment|ultraprocess|agrot[óo]x|fome\b|nutri|rotulag|bebidas"),
+    ("Energia e Sustentabilidade", r"energia|energ[ée]tic|el[ée]tric|aneel|tarif|combust[íi]v|\bg[áa]s\b|minas e energia"),
+    ("Consumo Sustentável", r"sustent[áa]v|clim[áa]tic|\bclima\b|pl[áa]stic|res[íi]duo|recicl|economia circular|meio ambiente"),
+    ("Saúde", r"sa[úu]de|anvisa|\bANS\b|medicament|hospita|\bSUS\b|vacina"),
+]
+
+
+def secao_da_audiencia(a: dict, cliente: str) -> str:
+    """A equipe põe os relatórios no fim dos Destaques Legislativo (síntese de 23 a 27/11/2026, inclusive o de
+    evento do Executivo). No IDEC, que é por área, vale a palavra do texto; sem nenhuma, Defesa do Consumidor."""
+    if cliente != "IDEC":
+        return "Legislativo"
+    t = a["titulo"] + " " + sem_links(a["texto"])
+    return next((area for area, rx in _AREA_IDEC if re.search(rx, t, re.I)), "Defesa do Consumidor")
+
+
 def ler_divisao(dados: bytes, nome: str) -> dict:
-    """Notícias com a seção (tema) de onde vieram, tabela de novas proposições e atos do DOU."""
+    """Notícias com a seção (tema) de onde vieram, audiências públicas, tabela de novas proposições e atos do DOU."""
     if nome.lower().endswith(".docx"):
         return _ler_divisao_docx(dados)
     return _ler_divisao_pdf(dados)
@@ -561,6 +810,7 @@ def _ler_divisao_docx(dados: bytes) -> dict:
     import docx
     d = docx.Document(io.BytesIO(dados))
     noticias, secao, ativo = [], "", False
+    linhas_aud, em_aud = [], False
     body = d.element.body
     W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
@@ -580,6 +830,14 @@ def _ler_divisao_docx(dados: bytes) -> dict:
         if texto.lower().startswith("modelo"):
             ativo = True
             continue
+        if ativo and not urls and not em_aud and _TIT_AUDIENCIAS.match(texto):
+            em_aud = True
+            continue
+        if em_aud:
+            if not _sai_das_audiencias(texto, bool(urls)):
+                linhas_aud += _pedacos_docx(el, rels)
+                continue
+            em_aud = False
         if not urls and texto and len(texto) < 120:
             secao = _secao_limpa(texto)
             continue
@@ -609,7 +867,8 @@ def _ler_divisao_docx(dados: bytes) -> dict:
                           "ementa": pega("EMENTA"), "autor": pega("AUTOR"), "link": link,
                           "clientes": cliente_da_celula(pega("CLIENTE"))})
     dou_atos = _ler_dou_docx(d, rels)
-    return {"noticias": _dedup(noticias), "proposicoes": props, "dou": dou_atos}
+    return {"noticias": _dedup(noticias), "proposicoes": props, "dou": dou_atos,
+            "audiencias": montar_audiencias(linhas_aud)}
 
 
 def _ler_divisao_pdf(dados: bytes) -> dict:
@@ -626,7 +885,7 @@ def _ler_divisao_pdf(dados: bytes) -> dict:
             if ln.get("uri"):
                 eventos.append((pno, ln["from"].y0, "u", ln["uri"]))
     eventos.sort(key=lambda e: (e[0], e[1], e[2] == "u"))
-    noticias, secao, ativo, vistos = [], "", False, set()
+    noticias, secao, ativo, vistos, em_aud = [], "", False, set(), False
     for _, _, tipo, val in eventos:
         if tipo == "t":
             if _FIM_NOTICIAS.match(val):
@@ -634,16 +893,21 @@ def _ler_divisao_pdf(dados: bytes) -> dict:
             if val.lower().startswith("modelo"):
                 ativo = True
                 continue
+            if em_aud and not _sai_das_audiencias(val, "http" in val):
+                continue
+            em_aud = ativo and bool(_TIT_AUDIENCIAS.match(val))
+            if em_aud:
+                continue
             limpo = _secao_limpa(val)
             if (limpo and not re.search(r"https?://|www\.|\.br/|\.gov|-$", val) and len(limpo) < 120
                     and not limpo.startswith("•") and not _pedaco_de_url(limpo)):
                 secao = limpo
-        elif ativo and not _IGNORAR_SECAO.search(secao) and _e_noticia(val) and val not in vistos:
+        elif ativo and not em_aud and not _IGNORAR_SECAO.search(secao) and _e_noticia(val) and val not in vistos:
             vistos.add(val)
             noticias.append({"secao": secao, "url": val})
     props = [{**r, "clientes": cliente_da_celula(r.pop("cliente_txt"))} for r in tabela_proposicoes_pdf(doc)]
     dou_atos = _ler_dou_pdf(doc)
-    return {"noticias": _dedup(noticias), "proposicoes": props, "dou": dou_atos}
+    return {"noticias": _dedup(noticias), "proposicoes": props, "dou": dou_atos, "audiencias": _audiencias_pdf(doc)}
 
 
 _PROP = re.compile(r"^([A-Z]{2,6})\s*(\d+)\s*/\s*(\d{4})")

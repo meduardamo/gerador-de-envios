@@ -204,7 +204,7 @@ def _movs_da_semana(ini: dt.date, fim: dt.date, chave_lista: int):
 
 # ─── Rodada compartilhada (planilha da Agenda, abas "Síntese rodada" e "Síntese revisão") ───
 COMP = bool(AGENDA_SHEET_ID)
-WIDGETS = ("sb_", "sc_", "sd_", "sp_", "sm_", "cp_", "nb_", "ap_", "lk_")
+WIDGETS = ("sb_", "sc_", "sd_", "sp_", "sm_", "cp_", "nb_", "ap_", "lk_", "au_")
 
 
 @st.cache_resource
@@ -269,7 +269,16 @@ def _aplicar_a_todos(c: str, i: int, b: dict, alvos: list[tuple[str, int]]):
     """Callback do Editar: o título e o texto deste bullet passam para os bullets da mesma notícia nos
     outros clientes (roda antes do script, então pode trocar o valor de campo já desenhado)."""
     vals = {"t": SS.get(f"sb_{c}_{i}_t", b["titulo"]), "x": SS.get(f"sb_{c}_{i}_x", b["texto"])}
-    novos = {f"sb_{c2}_{j}_{suf}": v for c2, j in alvos for suf, v in vals.items()}
+    _gravar_iguais({f"sb_{c2}_{j}_{suf}": v for c2, j in alvos for suf, v in vals.items()}, len(alvos))
+
+
+def _aplicar_audiencia(ka: str, a: dict, alvos: list[tuple[str, str]]):
+    """O mesmo para a audiência: alvos são (cliente, chave do item) nos outros clientes que a recebem."""
+    vals = {"t": SS.get(f"{ka}_t", a["titulo"]), "x": SS.get(f"{ka}_x", a["texto"])}
+    _gravar_iguais({f"{k2}_{suf}": v for _, k2 in alvos for suf, v in vals.items()}, len(alvos))
+
+
+def _gravar_iguais(novos: dict, n_clientes: int):
     SS.update(novos)
     SS.pop("sint_arquivos", None)
     SS.pop("sint_emails", None)
@@ -282,7 +291,7 @@ def _aplicar_a_todos(c: str, i: int, b: dict, alvos: list[tuple[str, int]]):
             SS["_assinatura"] = None
         except Exception as e:  # noqa: BLE001
             SS["_rev_erro"] = f"{type(e).__name__}: {e}"
-    SS["_toast"] = f"Título e texto aplicados em {len(alvos)} {'cliente' if len(alvos) == 1 else 'clientes'}."
+    SS["_toast"] = f"Título e texto aplicados em {n_clientes} {'cliente' if n_clientes == 1 else 'clientes'}."
 
 
 def _sem_texto(noticias: list[dict]) -> list[dict]:
@@ -581,6 +590,7 @@ def _etapas():
         ("feita" if div_ else "atual", "Divisão semanal",
          f'{plural(len(div_["noticias"]), "notícia", "notícias")}, '
          f'{plural(len(div_["proposicoes"]), "proposição nova", "proposições novas")}'
+         + (f', {plural(len(div_["audiencias"]), "audiência", "audiências")}' if div_.get("audiencias") else "")
          + (f' e {plural(len(div_["dou"]), "ato no DOU", "atos no DOU")}' if div_.get("dou") else "") if div_
          else "Suba o PDF ou o Word baixado do Docs"),
         ("feita" if bl else ("atual" if div_ else "aberta"), "Bullets e revisão",
@@ -605,7 +615,7 @@ CLIS = [c for c, v in ss.CLIENTES.items() if quinzenal or not v.get("quinzenal")
 
 # ========= 1. DIVISÃO SEMANAL =========
 secao("1. Divisão semanal", cor="#962E4D", info="No Docs: Arquivo > Fazer download > PDF ou Microsoft Word (.docx). Os dois servem: "
-      "a página lê os links de notícia por tema e a tabela de novas proposições.")
+      "a página lê os links de notícia por tema, os relatórios de audiências públicas e a tabela de novas proposições.")
 META = SS.get("sint_meta") or {}
 
 
@@ -642,8 +652,8 @@ if arq is not None and SS.get("sint_arquivo") != (arq.name, arq.size):
 div = SS.get("sint_div")
 if not div:
     _parar()
-if not div["noticias"] and not div["proposicoes"] and not div.get("dou"):
-    st.warning("O arquivo não tem links de notícia, novas proposições nem atos do DOU. Confira se é a Divisão semanal - Saúde.")
+if not div["noticias"] and not div["proposicoes"] and not div.get("dou") and not div.get("audiencias"):
+    st.warning("O arquivo não tem links de notícia, audiências, novas proposições nem atos do DOU. Confira se é a Divisão semanal - Saúde.")
     _parar()
 
 nots = div["noticias"]
@@ -651,6 +661,8 @@ falhas = [n for n in (SS.get("sint_noticias") or []) if n.get("erro")]
 partes = [f'<span><b>{len(nots)}</b>notícias</span>', '<span class="sep">|</span>',
           f'<span><b>{len({n["secao"] for n in nots})}</b>temas</span>', '<span class="sep">|</span>',
           f'<span><b>{len(div["proposicoes"])}</b>novas proposições</span>']
+if div.get("audiencias"):
+    partes += ['<span class="sep">|</span>', f'<span><b>{len(div["audiencias"])}</b>{"audiência" if len(div["audiencias"]) == 1 else "audiências"}</span>']
 if div.get("dou"):
     partes += ['<span class="sep">|</span>', f'<span><b>{len(div["dou"])}</b>atos no DOU</span>']
 if falhas:
@@ -662,6 +674,12 @@ with st.expander("Ver as notícias por tema"):
         for n in nots:
             if n["secao"] == sec:
                 st.markdown(f"- {n['url']}")
+for a in div.get("audiencias", []):
+    curto = a["titulo"] if len(a["titulo"]) <= 110 else a["titulo"][:110].rsplit(" ", 1)[0] + "..."
+    if not a["clientes"]:
+        st.warning(f"Audiência sem cliente na Divisão, não entrou em nenhuma síntese: {curto}")
+    elif a.get("nao_lidos"):
+        st.warning(f"Audiência com nome que não é de cliente ({', '.join(a['nao_lidos'])}): {curto}")
 if falhas:
     with st.container(key="sb_falha"), st.expander(f"{plural(len(falhas), 'notícia não foi lida e ficou', 'notícias não foram lidas e ficaram')} de fora"):
         for n in falhas:
@@ -914,6 +932,17 @@ def _k_dou(c, itens):
     return _chaves("sd", c, itens, lambda a: (a.get("link") or a.get("ato") or "").strip().rstrip("/"))
 
 
+def _auds_de(c) -> list[tuple[str, dict]]:
+    """[(chave, audiência)] do cliente, já com título, texto e seção editados pela equipe."""
+    itens = ss.audiencias_do_cliente(div.get("audiencias"), c)
+    chaves = _chaves("au", c, itens, lambda a: a["titulo"] + a["url"])
+    return [(k, {**a, "secao": SS.get(f"{k}_s") or a["secao"]}) for k, a in zip(chaves, itens)]
+
+
+def _aud_padrao(a) -> bool:
+    return not a["duvida"] and bool(a["url"])
+
+
 def _dou_padrao(a) -> bool:
     return not (ss.dou_rotina(a) or a.get("duvida"))
 
@@ -931,13 +960,14 @@ def _acrescentar_bullet(dest: str, b: dict, aviso: str):
 
 
 nots_validas = [n for n in noticias if not ss.secao_de_clipping(n.get("secao", ""))]
-tabs = st.tabs([f"{ss.CLIENTES[c]['titulo']} · {len(bullets[c])}" for c in abas])
+tabs = st.tabs([f"{ss.CLIENTES[c]['titulo']} · {len(bullets[c]) + len(_auds_de(c))}" for c in abas])
 for c, tab in zip(abas, tabs):
     with tab:
         novas = _novas_de(c)
         movs_c = _movs_de(c)
         atos = dou_por_cli.get(c, [])
-        nums = [("dest", len(bullets[c]) + len(clipping.get(c, [])), "destaques" if c != "IDEC" else "destaques por área"),
+        auds = _auds_de(c)
+        nums = [("dest", len(bullets[c]) + len(clipping.get(c, [])) + len(auds), "destaques" if c != "IDEC" else "destaques por área"),
                 ("novas", len(novas), "novas proposições"),
                 ("movs", "-" if c == "Desiderata" else len(movs_c), "movimentações na semana"),
                 ("dou", len(atos), "atos no DOU")]
@@ -954,10 +984,13 @@ for c, tab in zip(abas, tabs):
 
         for sec in ss.secoes_do_cliente(c):
             doses = [(i, b) for i, b in enumerate(bullets[c]) if b["secao"] == sec]
-            if not doses:
+            auds_sec = [(k, a) for k, a in auds if a["secao"] == sec]
+            if not doses and not auds_sec:
                 continue
-            secao(sec if c == "IDEC" else f"Destaques {sec}", plural(len(doses), "bullet", "bullets"), COR["dest"],
-                  "Gerados só com as notícias da Divisão e os temas do cliente. Editar muda título e texto; "
+            secao(sec if c == "IDEC" else f"Destaques {sec}", plural(len(doses) + len(auds_sec), "bullet", "bullets"),
+                  COR["dest"],
+                  "Gerados só com as notícias da Divisão e os temas do cliente; no fim, os relatórios de audiências "
+                  "públicas marcados para o cliente na Divisão. Editar muda título e texto; "
                   "a chave tira o bullet do Word e do email.", menor=True)
             for i, b in doses:
                 tit = SS.get(f"sb_{c}_{i}_t", b["titulo"])
@@ -1003,7 +1036,30 @@ for c, tab in zip(abas, tabs):
                       f'<p class="sx-txt">{_com_links(txt)}</p>'
                       + (f'<p class="sx-meta">Documentos citados: {docs}</p>' if docs else ""),
                       editar=_editar, nota=b.get("adicionado", ""))
-        if not bullets[c] and not clipping.get(c):
+            for ka, a in auds_sec:
+                tit, txt = SS.get(f"{ka}_t", a["titulo"]), SS.get(f"{ka}_x", a["texto"])
+
+                def _editar_aud(c=c, ka=ka, a=a):
+                    _campo(st.text_input, "Título", f"{ka}_t", a["titulo"])
+                    _campo(st.text_area, "Texto", f"{ka}_x", a["texto"], height=110)
+                    _campo_link(f"{ka}_x", a["texto"])
+                    opcoes = ss.secoes_do_cliente(c)
+                    st.selectbox("Seção", opcoes, index=opcoes.index(a["secao"]), key=f"{ka}_s", on_change=_mudou,
+                                 args=(f"{ka}_s", INI, SS.get("sint_versao")))
+                    alvos = [(c2, k2) for c2 in abas if c2 != c for k2, a2 in _auds_de(c2)
+                             if (a2["titulo"], a2["url"]) == (a["titulo"], a["url"])]
+                    if alvos:
+                        nomes = ", ".join(ss.CLIENTES[c2]["titulo"] for c2, _ in alvos)
+                        st.button(f"Aplicar a todos com esta audiência ({len(alvos)})", key=f"ap_{ka}",
+                                  icon=":material/done_all:", on_click=_aplicar_audiencia, args=(ka, a, alvos),
+                                  help=f"Troca título e texto da mesma audiência em: {nomes}.")
+
+                _item(f"{ka}_on",
+                      f'<div class="sx-top">{chip("marcada com ? na Divisão", "duvida") if a["duvida"] else ""}'
+                      f'{chip("sem link do relatório", "duvida") if not a["url"] else ""}{chip("Audiência pública")}</div>'
+                      f'<p class="sx-h">{_a(a["url"], ss.sem_links(tit).rstrip(".") + ".")}</p>'
+                      f'<p class="sx-txt">{_com_links(txt)}</p>', valor=_aud_padrao(a), editar=_editar_aud)
+        if not bullets[c] and not clipping.get(c) and not auds:
             secao("Destaques", "", COR["dest"], menor=True)
             vazio("Nenhuma notícia da semana tem relação direta com os temas do cliente.")
         with st.popover("Adicionar bullet", icon=":material/add:", key=f"nb_{c}_pop"):
@@ -1148,6 +1204,9 @@ if gerar:
                 if SS.get(f"sb_{c}_{i}_on", True):
                     bl.append({**b, "titulo": SS.get(f"sb_{c}_{i}_t", b["titulo"]),
                                "texto": SS.get(f"sb_{c}_{i}_x", b["texto"])})
+            # audiências no fim da seção, depois dos bullets de notícia
+            bl += [{**a, "titulo": SS.get(f"{k_}_t", a["titulo"]), "texto": SS.get(f"{k_}_x", a["texto"])}
+                   for k_, a in _auds_de(c) if SS.get(f"{k_}_on", _aud_padrao(a))]
             cl = [x for i, x in enumerate(clipping.get(c, [])) if SS.get(f"sc_{c}_{i}", True)]
             _nv, _dc, _mv = _novas_de(c), dou_por_cli.get(c, []), _movs_de(c)
             novas = [p for k_, p in zip(_k_novas(c, _nv), _nv)
@@ -1180,7 +1239,8 @@ if arqs:
         for k, c in enumerate(abas):
             nome = ss.nome_arquivo(c, INI, FIM)
             anexo = nome.replace(".docx", " - anexo.docx")
-            n_on = sum(1 for i in range(len(bullets[c])) if SS.get(f"sb_{c}_{i}_on", True))
+            n_on = (sum(1 for i in range(len(bullets[c])) if SS.get(f"sb_{c}_{i}_on", True))
+                    + sum(1 for k_, a in _auds_de(c) if SS.get(f"{k_}_on", _aud_padrao(a))))
             _nv, _dc, _mv = _novas_de(c), dou_por_cli.get(c, []), _movs_de(c)
             n_mov = sum(1 for k_, m in zip(_k_movs(c, _mv), _mv) if SS.get(k_, not ss.mov_rotina(m)))
             n_novas = sum(1 for k_, p in zip(_k_novas(c, _nv), _nv)
