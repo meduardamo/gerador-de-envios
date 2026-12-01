@@ -680,6 +680,10 @@ for a in div.get("audiencias", []):
         st.warning(f"Audiência sem cliente na Divisão, não entrou em nenhuma síntese: {curto}")
     elif a.get("nao_lidos"):
         st.warning(f"Audiência com nome que não é de cliente ({', '.join(a['nao_lidos'])}): {curto}")
+sem_cli = [p["proposicao"] for p in div["proposicoes"] if not p["clientes"]]
+if sem_cli:
+    st.warning(f"{'Proposição sem cliente na Divisão, não entrou' if len(sem_cli) == 1 else 'Proposições sem cliente na Divisão, não entraram'} "
+               f"em nenhuma síntese: {', '.join(sem_cli)}")
 if falhas:
     with st.container(key="sb_falha"), st.expander(f"{plural(len(falhas), 'notícia não foi lida e ficou', 'notícias não foram lidas e ficaram')} de fora"):
         for n in falhas:

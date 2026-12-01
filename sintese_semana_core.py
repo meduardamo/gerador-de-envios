@@ -133,6 +133,9 @@ _APELIDOS = {"cactus": "Cactus", "unfpa": "UNFPA", "idec": "IDEC", "ieps": "IEPS
              "instituto desiderata": "Desiderata"}
 
 
+_PALAVRAS_CLIENTE = {w for a in _APELIDOS for w in a.split()} | {"todos", "e"}
+
+
 def temas_do_cliente(cliente: str) -> list[str]:
     out = []
     for linha in MATRIZ_TXT.splitlines():
@@ -150,14 +153,36 @@ def secoes_do_cliente(cliente: str) -> list[str]:
 def cliente_da_celula(txt: str) -> list[tuple[str, bool]]:
     """'IDEC, IEPS, Vital?' -> [('IDEC', False), ('IEPS', False), ('Vital', True)] (True = com dúvida)."""
     out = []
+    # "todos" só vale em célula feita só de nomes; em frase corrida ("..., todos, ...") é texto
+    so_nomes = all(w in _PALAVRAS_CLIENTE for w in re.findall(r"\w+", (txt or "").lower()))
     for parte in re.split(r"[,;/\n]| e ", txt or ""):
         p = parte.strip()
         if not p:
             continue
         duvida = "?" in p
         chave = _APELIDOS.get(re.sub(r"[?.()*]", "", p).strip().lower())
-        if chave and chave not in [c for c, _ in out]:
-            out.append((chave, duvida))
+        for c, d in [(chave, duvida)] if chave else _clientes_por_espaco(p, so_nomes):
+            if c not in [x for x, _ in out]:
+                out.append((c, d))
+    return out
+
+
+def _clientes_por_espaco(p: str, com_todos: bool) -> list[tuple[str, bool]]:
+    """'INFINIS IDEC', 'IDEC IEPS? INFINIS? todos?': nomes separados só por espaço. Qualquer outra palavra
+    devolve [] (aí é texto). 'todos' vale por todos os clientes acompanhados; 'todos?' não acrescenta ninguém."""
+    s = re.sub(r"\s+\?", "?", p)
+    for nome, curto in (("coletivo feminista", "coletivo"), ("vital strategies", "vital"),
+                        ("instituto desiderata", "desiderata")):
+        s = re.sub(nome, curto, s, flags=re.I)
+    out = []
+    for w in s.split():
+        nome = re.sub(r"[?.()*]", "", w).lower()
+        if nome == "todos" and com_todos:
+            out += [] if "?" in w else [(c, False) for c, v in CLIENTES.items() if v["inteligov"]]
+        elif nome in _APELIDOS:
+            out.append((_APELIDOS[nome], "?" in w))
+        elif nome:
+            return []
     return out
 
 
@@ -867,7 +892,7 @@ def _ler_divisao_docx(dados: bytes) -> dict:
                           "ementa": pega("EMENTA"), "autor": pega("AUTOR"), "link": link,
                           "clientes": cliente_da_celula(pega("CLIENTE"))})
     dou_atos = _ler_dou_docx(d, rels)
-    return {"noticias": _dedup(noticias), "proposicoes": props, "dou": dou_atos,
+    return {"noticias": _dedup(noticias), "proposicoes": _sem_repetidas(props), "dou": dou_atos,
             "audiencias": montar_audiencias(linhas_aud)}
 
 
@@ -907,7 +932,7 @@ def _ler_divisao_pdf(dados: bytes) -> dict:
             noticias.append({"secao": secao, "url": val})
     props = [{**r, "clientes": cliente_da_celula(r.pop("cliente_txt"))} for r in tabela_proposicoes_pdf(doc)]
     dou_atos = _ler_dou_pdf(doc)
-    return {"noticias": _dedup(noticias), "proposicoes": props, "dou": dou_atos, "audiencias": _audiencias_pdf(doc)}
+    return {"noticias": _dedup(noticias), "proposicoes": _sem_repetidas(props), "dou": dou_atos, "audiencias": _audiencias_pdf(doc)}
 
 
 _PROP = re.compile(r"^([A-Z]{2,6})\s*(\d+)\s*/\s*(\d{4})")
@@ -949,25 +974,82 @@ def tabela_proposicoes_pdf(doc):
     if not xs:
         return []
     larg = (xs[-1] - xs[0]) * 0.9
-    out, comecou = [], False
+    tem_vert = bool(_verticais(doc[p_cab], xs[1]))
+    linhas = []  # {"cel": 4 textos, "link"}
     for pno in range(p_cab, doc.page_count):
         pg = doc[pno]
         words = pg.get_text("words")
         links = [l for l in pg.get_links() if l.get("uri")]
-        ys = [y for y in _reguas(pg, larg) if pno != p_cab or y > y_cab]
+        vert = _verticais(pg, xs[1])
+        ys = [y for y in _reguas(pg, larg) if pno != p_cab or y > y_cab - 3]
+        primeira, na_pagina = True, 0
         for y0, y1 in zip(ys, ys[1:]):
+            meio = (y0 + y1) / 2
+            if tem_vert and not any(a <= meio <= b for a, b in vert):
+                continue  # faixa entre réguas fora da tabela (DOU, outro quadro)
             cel = [_texto(words, xs[i], xs[i + 1], y0, y1) for i in range(4)]
-            m = _PROP.match(cel[0])
-            if not m:
-                if comecou:
-                    return out
-                continue
-            comecou = True
             area = _fitz.Rect(xs[0], y0, xs[1], y1)
             link = next((l["uri"] for l in links if area.intersects(l["from"])), "")
-            out.append({"proposicao": f"{m.group(1)} {m.group(2)}/{m.group(3)}", "ementa": cel[1],
-                        "autor": cel[2], "cliente_txt": cel[3], "link": link})
+            nova = bool(_PROP.match(cel[0]))
+            if not tem_vert and linhas and not nova and not primeira:
+                return _linhas_da_tabela(linhas)
+            if not nova and primeira and pno != p_cab and linhas:
+                # a linha quebrou entre as páginas: o resto dela abre a página seguinte
+                ult = linhas[-1]
+                ult["cel"] = [f"{a} {b}".strip() for a, b in zip(ult["cel"], cel)]
+                ult["link"] = ult["link"] or link
+            else:
+                linhas.append({"cel": cel, "link": link})
+            primeira = False
+            na_pagina += 1
+        if pno != p_cab and not na_pagina:
+            break  # a tabela acabou na página anterior
+    return _linhas_da_tabela(linhas)
+
+
+def _linhas_da_tabela(linhas: list[dict]) -> list[dict]:
+    out = []
+    for ln in linhas:
+        prop, ementa, autor, cli = ln["cel"]
+        m = _PROP.match(prop)
+        if prop and (m or ementa):  # linha vazia do modelo fica de fora
+            out.append({"proposicao": f"{m.group(1)} {m.group(2)}/{m.group(3)}" if m else prop, "ementa": ementa,
+                        "autor": autor, "cliente_txt": cli, "link": ln["link"]})
     return out
+
+
+def _verticais(pg, x: float) -> list[tuple[float, float]]:
+    """Trechos (y0, y1) das linhas verticais na divisa x da tabela."""
+    import fitz as _fitz
+    out = []
+    for d in pg.get_drawings():
+        for it in d["items"]:
+            r = _fitz.Rect(it[1], it[2]).normalize() if it[0] == "l" else (it[1] if it[0] == "re" else None)
+            if r is not None and r.width < 2 and r.height > 5 and abs(r.x0 - x) < 3:
+                out.append((r.y0 - 1, r.y1 + 1))
+    return out
+
+
+def _sem_repetidas(props: list[dict]) -> list[dict]:
+    """A Divisão às vezes traz a mesma proposição em duas linhas: fica uma, com os clientes das duas
+    (sem o '?' se em uma delas o cliente está sem dúvida). Mesmo número com outro link é outra proposição."""
+    por_chave: dict[tuple, dict] = {}
+    for p in props:
+        chave = (re.sub(r"\s+", " ", p["proposicao"]).upper(), (p.get("link") or p.get("ementa", "")).strip().lower())
+        ja = por_chave.get(chave)
+        if ja is None:
+            por_chave[chave] = {**p, "clientes": list(p["clientes"])}
+            continue
+        for c, d in p["clientes"]:
+            i = next((k for k, (x, _) in enumerate(ja["clientes"]) if x == c), None)
+            if i is None:
+                ja["clientes"].append((c, d))
+            elif not d:
+                ja["clientes"][i] = (c, False)
+        for k in ("ementa", "autor"):
+            if len(p.get(k) or "") > len(ja.get(k) or ""):
+                ja[k] = p[k]
+    return list(por_chave.values())
 
 
 def _pedaco_de_url(t: str) -> bool:
