@@ -58,7 +58,7 @@
    "colegiado": "COMISSÃO DE MINAS E ENERGIA (CME)",
    "reuniaoLink": "https://www.camara.leg.br/evento-legislativo/85503",
    "reuniao": "Audiência Pública",
-   "situacao": "",
+   "situacao": "Cancelada",
    "id": "CD-85503",
    "tipo": "audiencia",
    "rotulo": "Audiência Pública",
@@ -1320,7 +1320,7 @@
    "colegiado": "COMISSÃO DE VIAÇÃO E TRANSPORTES (CVT)",
    "reuniaoLink": "https://www.camara.leg.br/evento-legislativo/83399",
    "reuniao": "Audiência Pública",
-   "situacao": "",
+   "situacao": "Cancelada",
    "id": "CD-83399",
    "tipo": "audiencia",
    "rotulo": "Audiência Pública",
@@ -4804,6 +4804,30 @@
     "Cristiano Cardoso Teixeira - Presidente da KLABIN",
     "Miguel Setas - Presidente da Motiva",
     "Keller Rodrigues - Representante do Lote 3 na empresa Motiva"
+   ]
+  },
+  {
+   "casa": "CD",
+   "dia": "2026-12-02",
+   "hora": "10h",
+   "ordem": "10:00",
+   "colegiado": "COMISSÃO DE VIAÇÃO E TRANSPORTES (CVT)",
+   "reuniaoLink": "https://www.camara.leg.br/evento-legislativo/85554",
+   "reuniao": "Reunião Deliberativa",
+   "situacao": "",
+   "id": "CD-85554-2660789",
+   "tipo": "materia",
+   "rotulo": "Requerimento",
+   "titulo": "REQ 80/2026",
+   "ementa": "Requer o aditamento ao requerimento REQ 72/2026 - CVT, para inclusão de convidados na realização de audiência pública conjunta com a Comissão de Minas e Energia, Comissão de Agricultura, Pecuária, Abastecimento e Desenvolvimento Rural e a Comissão de Viação e Transportes, para debater os riscos de desabastecimento de óleo diesel no País e as medidas de proteção à produção nacional de derivados de petróleo.",
+   "tituloLink": "https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao=2660789",
+   "autor": "Paulo Guedes (PT/MG)",
+   "relator": "",
+   "parecer": "",
+   "parecerLink": "",
+   "convidados": [
+    "Representante do INEEP (Instituto de Estudos Estratégicos de Petróleo, Gás e Biocombustíveis) e",
+    "Representante da FUP (Federação Única dos Petroleiros)"
    ]
   },
   {
@@ -9354,7 +9378,7 @@
   }
  ],
  "erros": [],
- "coletadoEm": "30/11 18:51",
+ "coletadoEm": "30/11 22:03",
  "idsSegunda": [
   "SF-15085-19436",
   "SF-PLEN-585268",
@@ -9841,7 +9865,8 @@
   "SF-PLEN-602932-171596",
   "SF-PLEN-602932-155313",
   "SF-PLEN-602932-176152",
-  "CD-85571"
+  "CD-85571",
+  "CD-85554-2660789"
  ],
  "coletadoSegunda": "30/11 07:00"
 }
