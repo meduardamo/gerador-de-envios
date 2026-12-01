@@ -637,7 +637,7 @@ if falhas:
 
 # ========= 2. BULLETS =========
 secao("2. Bullets por cliente", cor="#962E4D", info="Uma chamada ao Gemini por cliente, só com os temas dele na matriz. "
-      "O texto segue o padrão do prompt: fato no presente, sem análise. Revise, edite ou desligue o que não servir.")
+      "O texto segue o padrão da equipe: título com o fato no presente e um parágrafo de 3 a 4 linhas. Revise, edite ou desligue o que não servir.")
 st.markdown('<p class="eg-explica">Escolha os clientes desta rodada.</p>', unsafe_allow_html=True)
 escolhidos = st.pills("Clientes", CLIS, default=CLIS, selection_mode="multi", label_visibility="collapsed",
                       format_func=lambda c: ss.CLIENTES[c]["titulo"])
@@ -657,12 +657,13 @@ if st.button("Gerar bullets de novo" if SS.get("sint_bullets") else "Ler notíci
         SS["sint_noticias"] = ss.baixar_todas(nots)
     client = genai.Client(api_key=GEMINI_API_KEY)
     baixadas = SS["sint_noticias"]  # thread não enxerga st.session_state
+    novas_div, cache_props = div.get("proposicoes") or [], {}
     bullets, erros = {}, {}
     barra = st.progress(0.0, text=f"Gerando bullets: 0 de {len(escolhidos)} clientes")
 
     def _um(c):
         try:
-            return c, ss.gerar_bullets(client, GEMINI_MODEL, c, baixadas), None
+            return c, ss.gerar_bullets(client, GEMINI_MODEL, c, baixadas, INI, novas_div, cache_props), None
         except Exception as e:  # noqa: BLE001
             return c, [], f"{type(e).__name__}: {e}"[:300]
 
@@ -991,7 +992,7 @@ for c, tab in zip(abas, tabs):
             )
             tit_nb = st.text_input("Título", key=f"nb_{c}_tit", placeholder="Frase no presente resumindo o fato.")
             txt_nb = st.text_area("Texto", key=f"nb_{c}_txt", height=130,
-                                  placeholder="1 a 3 frases objetivas com fatos e desdobramentos.")
+                                  placeholder="Um parágrafo de 3 a 4 linhas com os fatos essenciais.")
             if st.button("Adicionar à síntese", type="primary", key=f"nb_{c}_go",
                          disabled=not (tit_nb.strip() and txt_nb.strip())):
                 quem = comp.quem_curto(_quem()) or "Alguém"

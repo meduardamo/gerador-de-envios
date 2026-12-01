@@ -807,29 +807,41 @@ SELEÇÃO
 - A seção do documento interno de onde a notícia veio é só uma pista; quem decide é o conteúdo (salvo exceção expressa de Conjuntura Política descrita abaixo).
 
 FORMATO DE CADA BULLET
-- "titulo": uma frase no presente que contextualiza o fato (ex.: "Senacon determina suspensão de novas revendas de ingressos por cinco plataformas."). Começa pelo fato, nunca por "a notícia destaca", "a matéria aborda" e equivalentes.
-- "texto": 1 a 3 frases seguintes com fatos, desdobramentos, posicionamentos ou medidas. O que já aconteceu vai no pretérito perfeito (aprovou, reuniu, afirmou); presente só para o que segue valendo (a norma estabelece, o prazo vai até).
-- Mencione, quando relevante, órgãos, instituições, parlamentares, autoridades, projetos de lei, decretos, portarias, programas e medidas. Use as siglas dos órgãos. Cite parlamentar como Nome (PARTIDO/UF).
-- "documentos": documentos citados na notícia e com link no próprio texto (lei, decreto, portaria, resolução, pesquisa, estudo, nota técnica, cartilha, relatório, consulta pública). Use só links que aparecem no texto da notícia, com o nome do documento como aparece no bullet. Não invente link nem crie link para pessoa ou instituição.
+- "titulo": uma frase curta e objetiva, no presente, com o principal fato, decisão, anúncio ou mudança (ex.: "Senacon determina suspensão de novas revendas de ingressos por cinco plataformas."). Começa pelo fato, nunca por "a notícia destaca", "a matéria aborda" e equivalentes.
+- "texto": um parágrafo de 3 a 4 linhas curtas (cerca de 250 a 400 caracteres), com linguagem direta e informativa e frases curtas. Traz os fatos essenciais para que o leitor compreenda a notícia sem consultar outra fonte, sem repetir o título. Se a notícia tiver menos informação que isso, escreva menos; não complete com frase vazia.
+- Priorize o que aconteceu, quem decidiu ou participou, quando ocorreu e quais são as consequências ou próximos passos informados na notícia.
+- Diferencie o que já ocorreu do que foi anunciado, proposto ou ainda depende de implementação. O que já aconteceu vai no pretérito perfeito (aprovou, reuniu, afirmou); presente só para o que segue valendo (a norma estabelece, o prazo vai até); o que está por vir vai como previsto, proposto ou pendente.
+- Tramitação legislativa: identifique a comissão, o resultado da deliberação, a autoria, a relatoria e a próxima etapa, conforme os dados da notícia. O que a notícia não informa fica de fora, sem comentário.
+- Preserve datas, números, nomes, cargos, órgãos, siglas, projetos e normas. Não omita informação necessária para compreender os impactos da decisão ou o andamento do assunto.
+- Use siglas de órgãos, instituições e programas sempre que possível, desde que não comprometa a compreensão; sigla pouco conhecida vai com o nome por extenso na primeira vez em que aparece no bullet. Cite parlamentar como Nome (PARTIDO/UF).
+- "documentos": projetos de lei, propostas, normas, documentos e fontes oficiais citados no bullet e com link no próprio texto da notícia (lei, decreto, portaria, resolução, pesquisa, estudo, nota técnica, cartilha, relatório, consulta pública). Inclua todos os que tiverem link. O "nome" é exatamente o nome ou número como aparece em "texto" (o link sai nesse trecho), então cite o documento em "texto". Use só links que aparecem no texto da notícia. Não invente link nem crie link para pessoa ou instituição.
 
 FIDELIDADE
-- Não acrescente conclusões, relações causais, impactos, implicações, recomendações ou avaliações que não estejam explícitos na notícia. Nada de "a medida busca", "o que pode", "reforça a importância", "é relevante para".
-- Limite-se ao que aconteceu, quem participou e o que foi decidido, proposto, anunciado ou discutido, com os dados da notícia.
+- Não invente dados, não presuma consequências e não extrapole o conteúdo da notícia. Não acrescente conclusões, relações causais, impactos, recomendações, opiniões ou avaliações que não estejam explícitos nela. Nada de "a medida busca", "o que pode", "é relevante para".
 - Posições divergentes vão atribuídas a quem as defende.
-- Preserve nomes, cargos, números e datas.
 
 REDAÇÃO
-- Linguagem objetiva, clara e profissional.
+- Estilo de clipping político-institucional: linguagem profissional, objetiva, enxuta e padronizada. Cada frase acrescenta uma informação relevante. Vá direto à informação, sem introdução nem contextualização desnecessária.
 - Proibido: gerúndio, o verbo "restou", "junto a", travessão (— ou –).
+- Proibido: expressão vaga ou genérica, como "ponto central", "vale destacar", "cabe ressaltar", "nesse contexto", "a iniciativa representa", "o movimento reforça", "reforça a importância" e similares.
+- Evite advérbio de intensidade, adjetivo desnecessário, construção artificial, repetição e período longo.
 - Evite "para que + verbo"; prefira o infinitivo.
-- Datas sem zero à esquerda: 7/3/2026.
-- Sem adjetivos desnecessários, opiniões ou repetição mecânica entre bullets.
+- Datas de eventos, reuniões, audiências públicas e agendas: sempre informe. Se caírem na SEMANA DA SÍNTESE indicada abaixo, escreva o dia da semana com o número, como "nesta terça-feira (1º)" ou "nesta quinta-feira (3)"; confira o dia na lista, sem deduzir de cabeça. Fora dela, dd/mm (ex.: 09/12). Se não for possível saber a data exata, não deduza. Datas com ano vão sem zero à esquerda: 7/3/2025.
 
 PRIORIDADE (quando houver muitas): 1. mudanças legislativas e regulatórias; 2. decisões e medidas do Executivo, Legislativo e Judiciário; 3. políticas, programas e regulamentações; 4. movimentações no Congresso; 5. dados, pesquisas e evidências; 6. declarações de autoridades com efeito sobre a agenda; 7. demais. A prioridade não autoriza incluir notícia sem relação direta.
 """.strip()
 
 
-def montar_prompt(cliente: str, noticias: list[dict]) -> str:
+_DIAS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
+
+
+def _semana_no_prompt(ini: dt.date) -> str:
+    """Calendário da semana da síntese, para o modelo não errar o dia da semana."""
+    dias = [ini + dt.timedelta(days=i) for i in range(7)]
+    return "\n".join(f"- {d:%d/%m/%Y}: {_DIAS[d.weekday()]} ({'1º' if d.day == 1 else d.day})" for d in dias)
+
+
+def montar_prompt(cliente: str, noticias: list[dict], ini: dt.date) -> str:
     temas = "\n".join(f"- {t}" for t in temas_do_cliente(cliente))
     secoes = secoes_do_cliente(cliente)
     if cliente == "IDEC":
@@ -856,6 +868,9 @@ def montar_prompt(cliente: str, noticias: list[dict]) -> str:
         blocos.append(f"### NOTÍCIA {i}\nURL: {n['url']}\nSeção no documento interno: {n.get('secao', '')}\n"
                       f"Data: {n.get('data', '')}\nTítulo: {n.get('titulo', '')}\n\n{n.get('texto', '')}")
     return f"""{REGRAS}
+
+SEMANA DA SÍNTESE (segunda a domingo):
+{_semana_no_prompt(ini)}
 
 CLIENTE: {CLIENTES[cliente]['titulo']}
 TEMAS DO CLIENTE (só estes contam):
@@ -912,12 +927,76 @@ def _json_da_resposta(texto: str | None) -> list:
     return dados if isinstance(dados, list) else []
 
 
-def gerar_bullets(client, modelo: str, cliente: str, noticias: list[dict]) -> list[dict]:
+# Link de proposição citada no bullet. "PL 1.234/2026", "PL nº 1234/26" não casa (ano com dois dígitos).
+_RX_PROP = re.compile(r"\b(PL|PLP|PEC|MPV|MP|PDL|PLN|PLC|PLS|PRC|PRS|RIC)\s+(?:n[º°.]+\s*)?(\d[\d.]*)/(\d{4})\b")
+_VAZIAS = {"para", "sobre", "dispõe", "altera", "federal", "nacional", "institui", "projeto", "outras", "providências",
+           "dezembro", "lei", "como", "pela", "pelo", "dos", "das", "esta", "este", "código", "brasil", "decreto",
+           "constituição", "estabelece", "complementar", "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+           "julho", "agosto", "setembro", "outubro", "novembro", "artigo", "artigos", "acrescenta", "modifica"}
+
+
+def _link_proposicao(sig: str, num: str, ano: str, contexto: str, cache: dict) -> str:
+    """Página da proposição na Câmara ou no Senado. A ementa tem de ter palavras da notícia: projeto
+    estadual com o mesmo número não pode ganhar link federal. Número que existe nas duas casas só vale para PL e
+    PLP de 2019 em diante (numeração única); fica a casa mais citada na notícia."""
+    sig = "MPV" if sig == "MP" else sig
+    chave = f"{sig} {num.replace('.', '')}/{ano}"
+    if chave not in cache:
+        try:
+            cache[chave] = _candidatos(chave)
+        except Exception:  # noqa: BLE001  API fora do ar: o bullet sai sem o link
+            return ""
+    cands = cache[chave]
+    palavras = _palavras(contexto)
+    if any(len((_palavras(c[2]) - _VAZIAS) & palavras) < 2 for c in cands):
+        return ""
+    if len(cands) == 2 and sig in ("PL", "PLP") and int(ano) >= 2019 and cands[0][0] != cands[1][0]:
+        senado = len(re.findall(r"\bsenad", contexto, re.I)) > len(re.findall(r"\bcâmara|\bdeputad", contexto, re.I))
+        cands = [c for c in cands if c[0].startswith("Senado") == senado]
+    if len(cands) != 1:
+        return ""
+    casa, id_, _ementa = cands[0]
+    if casa.startswith("Câmara"):
+        return f"https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao={id_}"
+    try:
+        cod = (_get(f"{SENADO}/processo/{id_}") or {}).get("codigoMateria")
+    except Exception:  # noqa: BLE001
+        return ""
+    return f"https://www25.senado.leg.br/web/atividade/materias/-/materia/{cod}" if cod else ""
+
+
+def links_das_proposicoes(b: dict, fonte: str, novas: list[dict], cache: dict) -> list[dict]:
+    """Documentos a acrescentar ao bullet: proposições do texto que ainda não têm link."""
+    texto, out = b["texto"], []
+    com_link = [d["nome"] for d in b["documentos"]]
+    da_divisao = {}
+    for p in novas:
+        m = _RX_PROP.match((p.get("proposicao") or "").strip())
+        if m and p.get("link"):
+            da_divisao[(m[1], m[2].replace(".", ""), m[3])] = p
+    for m in _RX_PROP.finditer(texto):
+        nome = m.group(0)
+        if any(nome in c for c in com_link):
+            continue
+        com_link.append(nome)
+        p = da_divisao.get(("MPV" if m[1] == "MP" else m[1], m[2].replace(".", ""), m[3]))
+        if p and len((_palavras(p.get("ementa", "")) - _VAZIAS) & _palavras(fonte)) >= 2:
+            url = p["link"]
+        else:
+            url = _link_proposicao(m[1], m[2], m[3], fonte, cache)
+        if url:
+            out.append({"nome": nome, "url": url})
+    return out
+
+
+def gerar_bullets(client, modelo: str, cliente: str, noticias: list[dict], ini: dt.date,
+                  novas: list[dict] | None = None, cache_props: dict | None = None) -> list[dict]:
     import gemini_config
     validas = [n for n in noticias if n.get("texto") and not secao_de_clipping(n.get("secao", ""))]
     if not validas:
         return []
-    prompt = montar_prompt(cliente, validas)
+    prompt = montar_prompt(cliente, validas, ini)
+    cache_props = {} if cache_props is None else cache_props
     for tentativa in range(2):  # 429/503 do Gemini costumam passar na segunda
         try:
             resp = client.models.generate_content(
@@ -946,9 +1025,12 @@ def gerar_bullets(client, modelo: str, cliente: str, noticias: list[dict]) -> li
         docs = [d for d in (b.get("documentos") if isinstance(b.get("documentos"), list) else [])
                 if isinstance(d, dict) and d.get("url") and d.get("nome")
                 and d["url"] in texto_fonte]  # link tem de estar na notícia
-        out.append({"url": n["url"], "secao": sec, "tema": b.get("tema") or "",
-                    "titulo": _limpar(b.get("titulo") or ""), "texto": _limpar(b.get("texto") or ""),
-                    "documentos": docs, "fonte_titulo": n.get("titulo", "")})
+        novo = {"url": n["url"], "secao": sec, "tema": b.get("tema") or "",
+                "titulo": _limpar(b.get("titulo") or ""), "texto": _limpar(b.get("texto") or ""),
+                "documentos": docs, "fonte_titulo": n.get("titulo", "")}
+        novo["documentos"] = docs + links_das_proposicoes(novo, f"{n.get('titulo', '')} {texto_fonte}",
+                                                          novas or [], cache_props)
+        out.append(novo)
     ordem = {s: i for i, s in enumerate(secoes)}
     out.sort(key=lambda b: ordem.get(b["secao"], 99))
     return out
