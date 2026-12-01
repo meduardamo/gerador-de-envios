@@ -1269,7 +1269,9 @@ def _data_flex(txt: str) -> dt.date | None:
 
 
 def ler_dou_cliente(gc, planilha_id: str, cliente: str, ini: dt.date, fim: dt.date,
-                    aceitar=("Alinha",)) -> list[dict]:
+                    aceitar=("Alinha",), por_link: dict | None = None) -> list[dict]:
+    """Atos do período com o alinhamento aceito. por_link, se vier, recebe todos os do
+    período (qualquer alinhamento): completa o ato que a Divisão traz só com o link."""
     ws = gc.open_by_key(planilha_id).worksheet(CLIENTES[cliente]["dou"])
     vals = ws.get_all_values()
     if not vals:
@@ -1282,13 +1284,18 @@ def ler_dou_cliente(gc, planilha_id: str, cliente: str, ini: dt.date, fim: dt.da
         d = _data_flex(g("Data"))
         if d is None:
             continue
-        if not (ini <= d <= fim) or g("Alinhamento") not in aceitar or g("Link") in vistos:
+        if not (ini <= d <= fim):
+            continue
+        org = g("Órgão")  # coluna nova da raspagem (19/11/2026); linhas antigas vêm sem
+        ato = {"data": d, "ato": g("Portaria"), "link": g("Link"), "resumo": g("Resumo"),
+               "conteudo": g("Conteúdo"), "orgao": org, "orgao_topo": orgao_topo(org),
+               "alinhamento": g("Alinhamento"), "justificativa": g("Justificativa")}
+        if por_link is not None and g("Link"):
+            por_link.setdefault(g("Link").rstrip("/"), ato)
+        if g("Alinhamento") not in aceitar or g("Link") in vistos:
             continue
         vistos.add(g("Link"))
-        org = g("Órgão")  # coluna nova da raspagem (19/11/2026); linhas antigas vêm sem
-        out.append({"data": d, "ato": g("Portaria"), "link": g("Link"), "resumo": g("Resumo"),
-                    "conteudo": g("Conteúdo"), "orgao": org, "orgao_topo": orgao_topo(org),
-                    "alinhamento": g("Alinhamento"), "justificativa": g("Justificativa")})
+        out.append(ato)
     return out
 
 
@@ -1339,10 +1346,14 @@ def completar_ato_dou(ato: dict) -> dict:
     """Órgão, data, identificação, ementa e texto pela página do ato no in.gov.br.
     O servidor do Streamlit às vezes não abre a página (vem sem os campos): aí fica o que
     já veio da planilha da raspagem (Órgão e Conteúdo) ou da Divisão, nunca vazio por cima."""
-    try:
-        pg = requests.get(ato["link"], headers=UA, timeout=20).text
-    except Exception:  # noqa: BLE001
-        pg = ""
+    # Desde 01/12/2026 a raspagem lê o INLABS e o link é o da página do Diário em PDF
+    # (pesquisa.in.gov.br), que não tem esses campos: fica o que veio da planilha.
+    pg = ""
+    if "pesquisa.in.gov.br" not in ato["link"]:
+        try:
+            pg = requests.get(ato["link"], headers=UA, timeout=20).text
+        except Exception:  # noqa: BLE001
+            pg = ""
     org = _campo_dou(pg, "orgao-dou-data") if pg else ""
     pub = _campo_dou(pg, "publicado-dou-data") if pg else ""
     ident = (_campo_dou(pg, "identifica") if pg else "") or ato.get("ato", "")

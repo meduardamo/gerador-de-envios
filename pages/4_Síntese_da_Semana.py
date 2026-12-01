@@ -701,6 +701,7 @@ if not abas:
 # DOU híbrido: raspagem (planilha) + Divisão semanal (manual com indicação de cliente)
 if "sint_dou" not in SS:
     brutos = {c: [] for c in abas}
+    dou_por_link = {}
     if DOU_SHEET_ID:
         with st.spinner("Lendo o DOU da raspagem..."):
             try:
@@ -708,7 +709,7 @@ if "sint_dou" not in SS:
                 falhou = []
                 for c in abas:
                     try:
-                        brutos[c] = ss.ler_dou_cliente(gc, DOU_SHEET_ID, c, INI, FIM)
+                        brutos[c] = ss.ler_dou_cliente(gc, DOU_SHEET_ID, c, INI, FIM, por_link=dou_por_link)
                     except Exception as e:  # noqa: BLE001
                         falhou.append(f"{ss.CLIENTES[c]['titulo']} ({type(e).__name__})")
                 if falhou:
@@ -761,7 +762,11 @@ if "sint_dou" not in SS:
             if ato_norm:
                 vistos_atos.add(ato_norm)
 
-            item = {**a, "duvida": duvida, "origem": "divisao"}
+            # Ato que a Divisão traz só com o link: o que falta vem da linha da raspagem.
+            da_planilha = dou_por_link.get(link_norm, {})
+            falta = {k: da_planilha[k] for k in ("ato", "orgao", "orgao_topo", "data", "resumo", "conteudo")
+                     if da_planilha.get(k) and (not a.get(k) or (k == "orgao_topo" and a[k] == "OUTROS"))}
+            item = {**a, **falta, "duvida": duvida, "origem": "divisao"}
             lista_c.append(item)
             if item.get("link"):
                 todos_para_completar[item["link"]] = item
