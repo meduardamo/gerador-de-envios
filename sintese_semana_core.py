@@ -1026,7 +1026,7 @@ def gerar_bullets(client, modelo: str, cliente: str, noticias: list[dict], ini: 
                 if isinstance(d, dict) and d.get("url") and d.get("nome")
                 and d["url"] in texto_fonte]  # link tem de estar na notícia
         novo = {"url": n["url"], "secao": sec, "tema": b.get("tema") or "",
-                "titulo": _limpar(b.get("titulo") or ""), "texto": _limpar(b.get("texto") or ""),
+                "titulo": _limpar(sem_links(b.get("titulo") or "")), "texto": _limpar(sem_links(b.get("texto") or "")),
                 "documentos": docs, "fonte_titulo": n.get("titulo", "")}
         novo["documentos"] = docs + links_das_proposicoes(novo, f"{n.get('titulo', '')} {texto_fonte}",
                                                           novas or [], cache_props)
@@ -1592,26 +1592,75 @@ def _set_texto(p_el, partes: list[tuple[str, bool, str | None]], doc):
     return p_el
 
 
+# Link posto à mão no texto: [trecho](https://...)
+_RX_LINK = re.compile(r"\[([^\[\]]+)\]\((https?://[^\s()]+)\)")
+
+
+def partes_com_link(texto: str) -> list[tuple[str, str | None]]:
+    """Texto com [trecho](link) -> [(texto, None), (trecho, link), ...]."""
+    out, pos = [], 0
+    for m in _RX_LINK.finditer(texto or ""):
+        out += [(texto[pos:m.start()], None), (m[1], m[2])]
+        pos = m.end()
+    out.append(((texto or "")[pos:], None))
+    return [p for p in out if p[0]]
+
+
+def sem_links(texto: str) -> str:
+    return _RX_LINK.sub(r"\1", texto or "")
+
+
+def por_link(texto: str, trecho: str, url: str) -> tuple[str, str]:
+    """(texto com o link no trecho, erro). Só a primeira vez que o trecho aparece fora de outro link."""
+    trecho, url = " ".join((trecho or "").split()), (url or "").strip()
+    if not trecho or not url:
+        return texto, "Preencha o trecho e o link."
+    if re.match(r"(?i)^(www\.|[\w-]+(\.[\w-]+)+(/|$))", url):
+        url = "https://" + url
+    if not re.match(r"(?i)^https?://[^\s/]+\.[^\s]+$", url):
+        return texto, "O link precisa ser um endereço de página, como https://www.camara.leg.br/..."
+    url = re.sub(r"(?i)^https?", lambda m: m[0].lower(), url).replace("(", "%28").replace(")", "%29")
+    if "[" in trecho or "]" in trecho:
+        return texto, "Escolha um trecho sem colchetes."
+    rx = re.compile(r"(?<!\w)" + r"\s+".join(re.escape(w) for w in trecho.split()) + r"(?!\w)", re.I)  # "PL 5" não casa em "PL 55"
+    dentro = [m.span() for m in _RX_LINK.finditer(texto)]
+    achado = next((m for m in rx.finditer(texto) if not any(a < m.end() and m.start() < b for a, b in dentro)), None)
+    if achado is None:
+        if rx.search(sem_links(texto)):
+            return texto, "Esse trecho já tem link. Para trocar, mude o endereço no texto, entre parênteses."
+        return texto, "Não achei esse trecho no texto. Copie igual ao que está escrito."
+    return f"{texto[:achado.start()]}[{' '.join(achado[0].split())}]({url}){texto[achado.end():]}", ""
+
+
 def _partes_bullet(b: dict) -> list[tuple[str, bool, str | None]]:
-    """Título em negrito sem link, como no modelo da equipe; documentos com link no próprio nome."""
-    partes = [("• ", True, None), (b["titulo"].rstrip(".") + ".", True, None), (" ", False, None)]
+    """Título em negrito sem link, como no modelo da equipe; documentos com link no próprio nome.
+    Link posto à mão no texto vale sobre o do documento."""
+    partes = [("• ", True, None), (sem_links(b["titulo"]).rstrip(".") + ".", True, None), (" ", False, None)]
     texto = b.get("texto", "")
-    marcos = []
-    for d in b.get("documentos") or []:
-        i = texto.find(d["nome"])
-        if i >= 0:
-            marcos.append((i, i + len(d["nome"]), d["url"]))
-    pos = 0
-    for ini, fim, url in sorted(marcos):
-        if ini < pos:
+    falta = {d["nome"]: d["url"] for d in b.get("documentos") or []}
+    for trecho, link in partes_com_link(texto):
+        if link:
+            partes.append((trecho, False, link))
+            for nome in [n for n in falta if n in trecho]:
+                del falta[nome]
             continue
-        partes.append((texto[pos:ini], False, None))
-        partes.append((texto[ini:fim], False, url))
-        pos = fim
-    partes.append((texto[pos:], False, None))
-    sem_lugar = [d for d in b.get("documentos") or [] if d["nome"] not in texto]
-    for d in sem_lugar:
-        partes += [(" Acesse ", False, None), (d["nome"], False, d["url"]), (".", False, None)]
+        marcos = []
+        for nome in list(falta):
+            i = trecho.find(nome)
+            if i >= 0:
+                marcos.append((i, i + len(nome), falta.pop(nome)))
+        pos = 0
+        for ini, fim, url in sorted(marcos):
+            if ini < pos:
+                continue
+            partes.append((trecho[pos:ini], False, None))
+            partes.append((trecho[ini:fim], False, url))
+            pos = fim
+        partes.append((trecho[pos:], False, None))
+    plano = sem_links(texto)
+    for nome, url in falta.items():
+        if nome not in plano:
+            partes += [(" Acesse ", False, None), (nome, False, url), (".", False, None)]
     return [p for p in partes if p[0]]
 
 
@@ -1695,7 +1744,7 @@ def gerar_docx(modelo: bytes, cliente: str, periodo: str, bullets: list[dict],
                 cab = f"{a['ato']} | Publicado em: {a.get('publicado', '')} | {a.get('orgao', '')}".rstrip(" |")
                 add_par("ato", [(cab, True, a["link"])])
                 if (a.get("resumo") or "").strip():
-                    add_par("desc", [(a["resumo"], False, None)])
+                    add_par("desc", [(t, False, link) for t, link in partes_com_link(a["resumo"])])
     # mantém os parágrafos vazios antes do título (espaço do logo do cabeçalho)
     filhos = list(corpo)
     i_tit = filhos.index(P["titulo"]._p)

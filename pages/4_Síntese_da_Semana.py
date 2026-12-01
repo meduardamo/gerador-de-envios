@@ -122,7 +122,7 @@ p.sx-ementa { font-size: 13px !important; line-height: 1.55 !important; color: #
 p.sx-and { font-size: 13px !important; line-height: 1.55 !important; color: #111 !important; margin: 8px 0 0 !important; padding: 8px 12px; background: #F7F6F2; border-radius: 6px; }
 .sx-and span { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #4E5A6E; margin-bottom: 2px; }
 p.sx-meta { font-size: 12px !important; color: #6A6A66 !important; margin: 7px 0 0 !important; line-height: 1.5 !important; }
-p.sx-meta a { color: #962E4D !important; }
+p.sx-meta a, p.sx-txt a, p.sx-ementa a { color: #962E4D !important; }
 p.sx-quem { font-size: 11.5px !important; color: #8A6A2E !important; margin: 7px 0 0 !important; line-height: 1.4 !important; }
 .st-key-sx_vigia { background: #FFF8E8; border: 1px solid #EAD9B0; border-radius: 8px; padding: 6px 12px; margin: 6px 0; }
 
@@ -204,7 +204,7 @@ def _movs_da_semana(ini: dt.date, fim: dt.date, chave_lista: int):
 
 # ─── Rodada compartilhada (planilha da Agenda, abas "Síntese rodada" e "Síntese revisão") ───
 COMP = bool(AGENDA_SHEET_ID)
-WIDGETS = ("sb_", "sc_", "sd_", "sp_", "sm_", "cp_", "nb_", "ap_")
+WIDGETS = ("sb_", "sc_", "sd_", "sp_", "sm_", "cp_", "nb_", "ap_", "lk_")
 
 
 @st.cache_resource
@@ -352,6 +352,37 @@ def _campo(tipo, rotulo: str, chave: str, valor: str, **kw):
                 value=SS.get(chave, valor), **kw)
 
 
+def _com_links(texto: str) -> str:
+    """HTML do texto com os links postos à mão."""
+    return "".join(_a(link, t) if link else _html.escape(t) for t, link in ss.partes_com_link(texto.strip()))
+
+
+def _por_link(chave: str, valor: str):
+    """Callback do Pôr link: marca o trecho no texto e grava na revisão."""
+    novo, erro = ss.por_link(SS.get(chave, valor), SS.get(f"lk_{chave}_t", ""), SS.get(f"lk_{chave}_u", ""))
+    SS[f"lk_{chave}_erro"] = erro
+    if erro:
+        return
+    SS[chave] = novo
+    SS[f"lk_{chave}_t"] = SS[f"lk_{chave}_u"] = ""
+    SS.pop("sint_arquivos", None)
+    SS.pop("sint_emails", None)
+    _mudou(chave, INI, SS.get("sint_versao"))
+
+
+def _campo_link(chave: str, valor: str):
+    """Trecho + endereço + botão, para pôr link em qualquer parte do texto do item."""
+    with st.container(horizontal=True, vertical_alignment="bottom", gap="small", key=f"lkbox_{chave}"):
+        st.text_input("Trecho do texto", key=f"lk_{chave}_t", placeholder="Portaria 5.123/2026")
+        st.text_input("Link", key=f"lk_{chave}_u", placeholder="https://...")
+        st.button("Pôr link", key=f"lk_{chave}_go", icon=":material/add_link:", on_click=_por_link,
+                  args=(chave, valor))
+    if SS.get(f"lk_{chave}_erro"):
+        st.caption(f":red[{SS[f'lk_{chave}_erro']}]")
+    elif ss.partes_com_link(SS.get(chave, valor)) and ss.sem_links(SS.get(chave, valor)) != SS.get(chave, valor):
+        st.caption("No texto o link aparece como `[trecho](endereço)`. Para tirar, apague os colchetes e o endereço.")
+
+
 def _item(chave: str, html_corpo: str, valor: bool = True, editar=None, nota: str = ""):
     """Um bloco branco: conteúdo à esquerda; à direita, Editar (quando há) e a chave de incluir.
     A chave e o texto editado vão para a aba de revisão, e a equipe vê o mesmo estado."""
@@ -478,7 +509,8 @@ if COMP:
         st.warning(f"Não consegui ler a rodada da equipe na planilha ({type(e).__name__}). Seguindo só com esta sessão.")
     if remoto is not None:
         v_rem = (remoto.get("versao") or {}).get("valor")
-        if v_rem != SS.get("sint_versao") or SS.pop("_forcar_adocao", False):
+        forcar = SS.pop("_forcar_adocao", False)  # antes do or: senão sobrava e apagava campos na 2ª rodada
+        if v_rem != SS.get("sint_versao") or forcar:
             _adotar(remoto)
         elif remoto.get("bullets") and remoto["bullets"]["valor"] != SS.get("sint_bullets"):
             SS["sint_bullets"] = remoto["bullets"]["valor"]
@@ -935,6 +967,7 @@ for c, tab in zip(abas, tabs):
                 def _editar(c=c, i=i, b=b):
                     _campo(st.text_input, "Título", f"sb_{c}_{i}_t", b["titulo"])
                     _campo(st.text_area, "Texto", f"sb_{c}_{i}_x", b["texto"], height=150)
+                    _campo_link(f"sb_{c}_{i}_x", b["texto"])
                     alvos = [(c2, j) for c2 in CLIS if c2 != c
                              for j, b2 in enumerate(bullets.get(c2, [])) if b.get("url") and b2.get("url") == b["url"]]
                     if alvos:
@@ -966,8 +999,8 @@ for c, tab in zip(abas, tabs):
 
                 _item(f"sb_{c}_{i}_on",
                       (f'<div class="sx-top">{chip(b.get("tema"))}</div>' if b.get("tema") else "")
-                      + f'<p class="sx-h">{_a(b["url"], tit.rstrip(".") + ".")}</p>'
-                      f'<p class="sx-txt">{esc(txt)}</p>'
+                      + f'<p class="sx-h">{_a(b["url"], ss.sem_links(tit).rstrip(".") + ".")}</p>'
+                      f'<p class="sx-txt">{_com_links(txt)}</p>'
                       + (f'<p class="sx-meta">Documentos citados: {docs}</p>' if docs else ""),
                       editar=_editar, nota=b.get("adicionado", ""))
         if not bullets[c] and not clipping.get(c):
@@ -992,7 +1025,8 @@ for c, tab in zip(abas, tabs):
             )
             tit_nb = st.text_input("Título", key=f"nb_{c}_tit", placeholder="Frase no presente resumindo o fato.")
             txt_nb = st.text_area("Texto", key=f"nb_{c}_txt", height=130,
-                                  placeholder="Um parágrafo de 3 a 4 linhas com os fatos essenciais.")
+                                  placeholder="Um parágrafo de 3 a 4 linhas com os fatos essenciais.",
+                                  help="Para pôr link, adicione o bullet e use Editar, ou escreva `[trecho](https://...)`.")
             if st.button("Adicionar à síntese", type="primary", key=f"nb_{c}_go",
                          disabled=not (tit_nb.strip() and txt_nb.strip())):
                 quem = comp.quem_curto(_quem()) or "Alguém"
@@ -1084,11 +1118,12 @@ for c, tab in zip(abas, tabs):
 
             def _editar_dou(kd=kd, a=a):
                 _campo(st.text_area, "Resumo", f"{kd}_x", a.get("resumo", ""), height=150)
+                _campo_link(f"{kd}_x", a.get("resumo", ""))
 
             _item(kd,
                   f'<div class="sx-top">{chip_duvida}{chip_origem}{chip(a.get("publicado"), "data")}{chip(a.get("orgao_topo") or a.get("orgao"), "org")}</div>'
                   f'<p class="sx-h">{_a(a["link"], a["ato"])}</p>'
-                  f'<p class="sx-ementa">{esc(resumo)}</p>'
+                  f'<p class="sx-ementa">{_com_links(resumo)}</p>'
                   + (f'<p class="sx-meta">{esc(a["orgao"])}</p>' if a.get("orgao") else ""),
                   valor=_dou_padrao(a), editar=_editar_dou)
 
