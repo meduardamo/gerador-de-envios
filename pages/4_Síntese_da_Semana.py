@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import html as _html
 import json
 import re
@@ -421,7 +422,8 @@ def _segunda(d: dt.date) -> dt.date:
 def _limpar_tudo():
     for k in ("sint_arquivo", "sint_div", "sint_noticias", "sint_bullets", "sint_dou",
               "sint_arquivos", "sint_emails", "sint_acomp_ok", "sint_acomp_n",
-              "sint_movs_xls", "sint_erros", "sint_semana", "sint_versao", "sint_meta", "_rev_aplicado", "_rev"):
+              "sint_movs_xls", "sint_erros", "sint_semana", "sint_versao", "sint_meta",
+              "_rev_aplicado", "_rev", "_atualizar_dou"):
         SS.pop(k, None)
     for k in [k for k in list(SS.keys()) if str(k).startswith(WIDGETS + ("xls_",))]:
         SS.pop(k, None)
@@ -521,11 +523,19 @@ if COMP:
         forcar = SS.pop("_forcar_adocao", False)  # antes do or: senão sobrava e apagava campos na 2ª rodada
         if v_rem != SS.get("sint_versao") or forcar:
             _adotar(remoto)
-        elif remoto.get("bullets") and remoto["bullets"]["valor"] != SS.get("sint_bullets"):
-            SS["sint_bullets"] = remoto["bullets"]["valor"]
-            SS.setdefault("sint_meta", {})["bullets"] = (remoto["bullets"]["por"], remoto["bullets"]["em"])
-            SS.pop("sint_arquivos", None)
-            SS.pop("sint_emails", None)
+        else:
+            mapa = {"divisao": "sint_div", "noticias": "sint_noticias", "bullets": "sint_bullets",
+                    "erros": "sint_erros", "dou": "sint_dou", "movs_xls": "sint_movs_xls"}
+            mudou_algo = False
+            for parte, chave in mapa.items():
+                if parte in remoto and remoto[parte]["valor"] != SS.get(chave):
+                    SS[chave] = remoto[parte]["valor"]
+                    SS.setdefault("sint_meta", {})[parte] = (remoto[parte]["por"], remoto[parte]["em"])
+                    mudou_algo = True
+            if mudou_algo:
+                SS.pop("sint_arquivos", None)
+                SS.pop("sint_emails", None)
+                SS.pop("sint_acomp_ok", None)
         rev = {}
         if SS.get("sint_versao"):
             try:
@@ -586,6 +596,7 @@ def _etapas():
     bl = SS.get("sint_bullets") or {}
     arqs_ = SS.get("sint_arquivos")
     nb = sum(len(v) for v in bl.values())
+    n_pend = len(ss.noticias_pendentes(div_["noticias"], SS.get("sint_noticias"))) if (div_ and bl) else 0
     itens = [
         ("feita" if div_ else "atual", "Divisão semanal",
          f'{plural(len(div_["noticias"]), "notícia", "notícias")}, '
@@ -593,8 +604,9 @@ def _etapas():
          + (f', {plural(len(div_["audiencias"]), "audiência", "audiências")}' if div_.get("audiencias") else "")
          + (f' e {plural(len(div_["dou"]), "ato no DOU", "atos no DOU")}' if div_.get("dou") else "") if div_
          else "Suba o PDF ou o Word baixado do Docs"),
-        ("feita" if bl else ("atual" if div_ else "aberta"), "Bullets e revisão",
-         f'{plural(nb, "bullet", "bullets")} em {plural(len(bl), "cliente", "clientes")}' if bl
+        (("atual" if n_pend else "feita") if bl else ("atual" if div_ else "aberta"), "Bullets e revisão",
+         (f'{plural(nb, "bullet", "bullets")} em {plural(len(bl), "cliente", "clientes")}'
+          + (f' · {plural(n_pend, "notícia nova", "notícias novas")}' if n_pend else "")) if bl
          else "Gerados a partir das notícias e dos temas de cada cliente"),
         ("feita" if arqs_ else ("atual" if bl else "aberta"), "Word, PDF e email",
          f'{plural(len(SS.get("sint_emails") or {}), "cliente pronto", "clientes prontos")} para baixar' if arqs_
@@ -626,28 +638,66 @@ def _por_em(parte: str) -> str:
 
 if SS.get("sint_div") and META.get("divisao"):
     st.markdown(f'<p class="eg-explica">Divisão desta semana enviada por {esc(_por_em("divisao"))}. '
-                'Quem abrir a página vê a mesma rodada. Subir outro arquivo troca a Divisão para toda a equipe '
-                'e zera os bullets.</p>', unsafe_allow_html=True)
+                'Quem abrir a página vê a mesma rodada. Subir outro arquivo (inteiro ou só com o que entrou depois) '
+                'acrescenta só o que é novo e mantém os bullets e edições já feitos. '
+                'Para recomeçar do zero, use <strong>Limpar tudo</strong> na barra lateral.</p>', unsafe_allow_html=True)
 arq = st.file_uploader("Divisão semanal - Saúde", type=["docx", "pdf"], label_visibility="collapsed",
                        key=f"sint_div_arq_{SS.get('sint_upload_ver', 0)}")
-if arq is not None and SS.get("sint_arquivo") != (arq.name, arq.size):
-    SS["sint_arquivo"] = (arq.name, arq.size)
-    try:
-        SS["sint_div"] = ss.ler_divisao(arq.getvalue(), arq.name)
-    except Exception:  # noqa: BLE001
-        SS.pop("sint_div", None)
-        SS.pop("sint_arquivo", None)  # o aviso volta a cada clique enquanto o arquivo ruim estiver lá
-        st.error("Não consegui abrir o arquivo. Baixe a Divisão de novo no Docs (Arquivo > Fazer download > PDF ou .docx) e envie outra vez.")
-    for k in ("sint_noticias", "sint_bullets", "sint_dou", "sint_arquivos", "sint_emails", "sint_acomp_ok",
-              "sint_acomp_n", "sint_movs_xls", "sint_erros", "_rev_aplicado", "_rev"):
-        SS.pop(k, None)
-    for k in [k for k in SS.keys() if str(k).startswith(WIDGETS)]:
-        del SS[k]
-    if SS.get("sint_div"):
-        v = _nova_versao()
-        if _gravar(INI, {"versao": v, "divisao": SS["sint_div"]},
-                   apagar=("noticias", "bullets", "erros", "dou", "movs_xls")):
-            SS["sint_versao"] = v
+if arq is not None:
+    raw = arq.getvalue()
+    chave_arq = (arq.name, len(raw), hashlib.md5(raw).hexdigest())
+    if SS.get("sint_arquivo") != chave_arq:
+        try:
+            lida = ss.ler_divisao(raw, arq.name)
+        except Exception:  # noqa: BLE001
+            lida = None
+            st.error("Não consegui abrir o arquivo. Baixe a Divisão de novo no Docs (Arquivo > Fazer download > PDF ou .docx) e envie outra vez.")
+        if lida is not None:
+            vazia = not lida["noticias"] and not lida["proposicoes"] and not lida.get("dou") and not lida.get("audiencias")
+            tem_div_previa = bool(SS.get("sint_div") and any(SS["sint_div"].get(k) for k in ("noticias", "proposicoes", "dou", "audiencias")))
+            if vazia and tem_div_previa:
+                st.warning("O arquivo enviado não tem links de notícia, audiências, novas proposições nem atos do DOU. A Divisão anterior foi mantida.")
+            elif tem_div_previa:
+                SS["sint_arquivo"] = chave_arq
+                mesclada, novos = ss.mesclar_divisoes(SS["sint_div"], lida)
+                SS["sint_div"] = mesclada
+                SS["sint_upload_ver"] = SS.get("sint_upload_ver", 0) + 1
+                if sum(novos.values()):
+                    for k in ("sint_arquivos", "sint_emails", "sint_acomp_ok"):
+                        SS.pop(k, None)
+                    if novos["dou"] and SS.get("sint_dou") is not None:
+                        SS["_atualizar_dou"] = True
+                    if SS.get("sint_versao"):
+                        _gravar(INI, {"divisao": SS["sint_div"]})
+                    else:
+                        v = _nova_versao()
+                        if _gravar(INI, {"versao": v, "divisao": SS["sint_div"]}):
+                            SS["sint_versao"] = v
+                    itens_msg = [x for x in (
+                        plural(novos["noticias"], "notícia nova", "notícias novas") if novos["noticias"] else "",
+                        plural(novos["proposicoes"], "proposição", "proposições") if novos["proposicoes"] else "",
+                        plural(novos["audiencias"], "audiência", "audiências") if novos["audiencias"] else "",
+                        plural(novos["dou"], "ato no DOU", "atos no DOU") if novos["dou"] else "",
+                    ) if x]
+                    SS["_toast"] = f"Divisão atualizada: +{', '.join(itens_msg)}. Bullets e edições anteriores mantidos."
+                else:
+                    SS["_toast"] = "Nenhum item novo encontrado neste arquivo (tudo já estava na Divisão desta semana)."
+                st.rerun()
+            else:
+                SS["sint_arquivo"] = chave_arq
+                SS["sint_div"] = lida
+                for k in ("sint_noticias", "sint_bullets", "sint_dou", "sint_arquivos", "sint_emails", "sint_acomp_ok",
+                          "sint_acomp_n", "sint_movs_xls", "sint_erros", "_rev_aplicado", "_rev"):
+                    SS.pop(k, None)
+                for k in [k for k in SS.keys() if str(k).startswith(WIDGETS)]:
+                    del SS[k]
+                if not vazia:
+                    v = _nova_versao()
+                    if _gravar(INI, {"versao": v, "divisao": SS["sint_div"]},
+                               apagar=("noticias", "bullets", "erros", "dou", "movs_xls")):
+                        SS["sint_versao"] = v
+                    SS["sint_upload_ver"] = SS.get("sint_upload_ver", 0) + 1
+                    st.rerun()
 
 div = SS.get("sint_div")
 if not div:
@@ -696,11 +746,104 @@ st.markdown('<p class="eg-explica">Escolha os clientes desta rodada.</p>', unsaf
 escolhidos = st.pills("Clientes", CLIS, default=CLIS, selection_mode="multi", label_visibility="collapsed",
                       format_func=lambda c: ss.CLIENTES[c]["titulo"])
 
-if SS.get("sint_bullets") and META.get("bullets"):
-    st.markdown(f'<p class="eg-explica">Bullets gerados por {esc(_por_em("bullets"))}. Gerar de novo troca os '
-                'bullets para toda a equipe e zera o que foi ligado, desligado ou editado.</p>', unsafe_allow_html=True)
-if st.button("Gerar bullets de novo" if SS.get("sint_bullets") else "Ler notícias e gerar bullets",
-             type="secondary" if SS.get("sint_bullets") else "primary"):
+tem_bullets = bool(SS.get("sint_bullets"))
+nots_novas = ss.noticias_pendentes(nots, SS.get("sint_noticias")) if tem_bullets else []
+if tem_bullets and META.get("bullets"):
+    st.markdown(f'<p class="eg-explica">Bullets gerados por {esc(_por_em("bullets"))}.'
+                + (f' Há <strong>{esc(plural(len(nots_novas), "notícia nova", "notícias novas"))}</strong> na Divisão ainda sem bullet.'
+                   if nots_novas else "")
+                + '</p>', unsafe_allow_html=True)
+elif tem_bullets and nots_novas:
+    st.markdown(f'<p class="eg-explica">Há <strong>{esc(plural(len(nots_novas), "notícia nova", "notícias novas"))}</strong> '
+                'na Divisão ainda sem bullet.</p>', unsafe_allow_html=True)
+
+gerar_novas = False
+gerar_tudo = False
+atualizar_dou_btn = False
+with st.container(horizontal=True, vertical_alignment="center", gap="small", key="sx_bullets_acoes"):
+    if not tem_bullets:
+        gerar_tudo = st.button("Ler notícias e gerar bullets", type="primary")
+    else:
+        if nots_novas:
+            gerar_novas = st.button(f"Gerar bullets só das novas ({len(nots_novas)})", type="primary",
+                                    help="Lê só as notícias novas da Divisão e acrescenta os bullets sem alterar o que já foi editado.")
+        if SS.get("sint_dou") is not None:
+            atualizar_dou_btn = st.button("Buscar novos atos no DOU", icon=":material/refresh:",
+                                          help="Puxa atos novos da raspagem e da Divisão sem alterar os atos e resumos já revisados.")
+        with st.popover("Gerar tudo do zero"):
+            st.markdown('<p class="eg-explica">Refaz os bullets de todas as notícias para toda a equipe e '
+                        '<strong>zera o que foi ligado, desligado ou editado</strong>.</p>', unsafe_allow_html=True)
+            gerar_tudo = st.button("Confirmar e gerar do zero", type="primary", width="stretch")
+
+if atualizar_dou_btn:
+    SS["_atualizar_dou"] = True
+
+if gerar_novas:
+    if not GEMINI_API_KEY:
+        st.error("Faltou a GEMINI_API_KEY nos Secrets.")
+        _parar()
+    if not escolhidos:
+        st.warning("Escolha ao menos um cliente.")
+        _parar()
+    with st.spinner(f"Baixando {plural(len(nots_novas), 'notícia nova', 'notícias novas')}..."):
+        baixadas_novas = ss.baixar_todas(nots_novas)
+    client = genai.Client(api_key=GEMINI_API_KEY)
+    novas_div, cache_props = div.get("proposicoes") or [], {}
+    bullets_atual = {c: list(v) for c, v in (SS.get("sint_bullets") or {}).items()}
+    erros_atual = dict(SS.get("sint_erros") or {})
+    barra = st.progress(0.0, text=f"Gerando bullets das notícias novas: 0 de {len(escolhidos)} clientes")
+    quem_lbl = comp.quem_curto(_quem()) or "Alguém"
+    quando_lbl = comp.hora_curta(comp.agora())
+
+    def _um_novo(c):
+        try:
+            return c, ss.gerar_bullets(client, GEMINI_MODEL, c, baixadas_novas, INI, novas_div, cache_props), None
+        except Exception as e:  # noqa: BLE001
+            return c, [], f"{type(e).__name__}: {e}"[:300]
+
+    n_add = 0
+    with ThreadPoolExecutor(5) as ex:
+        for n_feito, (c, bl, err) in enumerate(ex.map(_um_novo, escolhidos), 1):
+            barra.progress(n_feito / len(escolhidos),
+                           text=f"Gerando bullets das notícias novas: {n_feito} de {len(escolhidos)} clientes")
+            ja_urls = {ss.normalizar_url(b.get("url", "")) for b in bullets_atual.get(c, []) if b.get("url")}
+            extras = []
+            for b in bl:
+                u = ss.normalizar_url(b.get("url", ""))
+                if u and u in ja_urls:
+                    continue
+                if u:
+                    ja_urls.add(u)
+                extras.append({**b, "adicionado": f"Nova Divisão ({quem_lbl}) · {quando_lbl}"})
+            bullets_atual.setdefault(c, []).extend(extras)
+            n_add += len(extras)
+            if err:
+                erros_atual[c] = err
+            else:
+                erros_atual.pop(c, None)
+    barra.empty()
+    SS["sint_noticias"] = list(SS.get("sint_noticias") or []) + _sem_texto(baixadas_novas)
+    SS["sint_bullets"], SS["sint_erros"] = bullets_atual, erros_atual
+    for k in ("sint_arquivos", "sint_emails"):
+        SS.pop(k, None)
+    SS["_atualizar_dou"] = True
+    partes_save = {"divisao": div, "noticias": SS["sint_noticias"], "bullets": bullets_atual, "erros": erros_atual}
+    if SS.get("sint_versao"):
+        _gravar(INI, partes_save)
+    else:
+        v = _nova_versao()
+        if _gravar(INI, {"versao": v, **partes_save}):
+            SS["sint_versao"] = v
+    SS["_toast"] = (
+        f"{plural(n_add, 'bullet novo adicionado', 'bullets novos adicionados')} "
+        f"de {plural(len(nots_novas), 'notícia nova', 'notícias novas')}. Edições anteriores mantidas."
+        if n_add else
+        f"{plural(len(nots_novas), 'notícia nova lida', 'notícias novas lidas')} "
+        "(nenhum bullet novo para os clientes escolhidos). Edições anteriores mantidas."
+    )
+    st.rerun()
+
+if gerar_tudo:
     if not GEMINI_API_KEY:
         st.error("Faltou a GEMINI_API_KEY nos Secrets.")
         _parar()
@@ -754,7 +897,17 @@ if not abas:
     _parar()
 
 # DOU híbrido: raspagem (planilha) + Divisão semanal (manual com indicação de cliente)
-if "sint_dou" not in SS:
+_atualizar_dou = SS.pop("_atualizar_dou", False)
+if "sint_dou" not in SS or _atualizar_dou:
+    existente_dou = SS.get("sint_dou") if _atualizar_dou else None
+    ja_resumidos = {}
+    if existente_dou:
+        for atos_ex in existente_dou.values():
+            for a in atos_ex:
+                lk = ss.normalizar_url(a.get("link", ""))
+                if lk and a.get("resumo"):
+                    ja_resumidos.setdefault(lk, a)
+
     brutos = {c: [] for c in abas}
     dou_por_link = {}
     if DOU_SHEET_ID:
@@ -774,25 +927,42 @@ if "sint_dou" not in SS:
 
     dou_div = div.get("dou", [])
     combinados = {}
+    novos_por_cli = {}
     todos_para_completar = {}
+    campos_dou = ("ato", "resumo", "resumo_raspagem", "orgao", "orgao_topo", "publicado")
 
     for c in abas:
+        exist_c = list((existente_dou or {}).get(c, []))
         vistos_links = set()
         vistos_atos = set()
-        lista_c = []
-
-        # 1. Atos da raspagem
-        for a in brutos.get(c, []):
-            link_norm = (a.get("link") or "").strip().rstrip("/")
+        for a in exist_c:
+            link_norm = ss.normalizar_url(a.get("link", ""))
             ato_norm = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
             if link_norm:
                 vistos_links.add(link_norm)
             if ato_norm:
                 vistos_atos.add(ato_norm)
+        novos_c = []
+
+        # 1. Atos da raspagem
+        for a in brutos.get(c, []):
+            link_norm = ss.normalizar_url(a.get("link", ""))
+            ato_norm = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
+            if link_norm and link_norm in vistos_links:
+                continue
+            if ato_norm and ato_norm in vistos_atos:
+                continue
+            if link_norm:
+                vistos_links.add(link_norm)
+            if ato_norm:
+                vistos_atos.add(ato_norm)
             item = {**a, "origem": "raspagem"}
-            lista_c.append(item)
-            if item.get("link"):
+            if link_norm and link_norm in ja_resumidos:
+                reap = ja_resumidos[link_norm]
+                item = {**item, **{k: reap[k] for k in campos_dou if reap.get(k)}}
+            elif item.get("link"):
                 todos_para_completar[item["link"]] = item
+            novos_c.append(item)
 
         # 2. Atos da Divisão semanal
         for a in dou_div:
@@ -806,7 +976,7 @@ if "sint_dou" not in SS:
             if not pertence:
                 continue
 
-            link_norm = (a.get("link") or "").strip().rstrip("/")
+            link_norm = ss.normalizar_url(a.get("link", ""))
             ato_norm = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
             if link_norm and link_norm in vistos_links:
                 continue
@@ -822,11 +992,15 @@ if "sint_dou" not in SS:
             falta = {k: da_planilha[k] for k in ("ato", "orgao", "orgao_topo", "data", "resumo", "conteudo")
                      if da_planilha.get(k) and (not a.get(k) or (k == "orgao_topo" and a[k] == "OUTROS"))}
             item = {**a, **falta, "duvida": duvida, "origem": "divisao"}
-            lista_c.append(item)
-            if item.get("link"):
+            if link_norm and link_norm in ja_resumidos:
+                reap = ja_resumidos[link_norm]
+                item = {**item, **{k: reap[k] for k in campos_dou if reap.get(k)}}
+            elif item.get("link"):
                 todos_para_completar[item["link"]] = item
+            novos_c.append(item)
 
-        combinados[c] = lista_c
+        combinados[c] = exist_c
+        novos_por_cli[c] = novos_c
 
     if todos_para_completar:
         with st.spinner(f"Completando {plural(len(todos_para_completar), 'ato', 'atos')} do DOU..."), ThreadPoolExecutor(8) as ex:
@@ -851,17 +1025,27 @@ if "sint_dou" not in SS:
             for link, (r, _) in resumos.items():
                 completos[link]["resumo_raspagem"] = completos[link].get("resumo", "")
                 completos[link]["resumo"] = r
-        campos = ("ato", "resumo", "resumo_raspagem", "orgao", "orgao_topo", "publicado")
         for c in abas:
-            combinados[c] = [
-                {**a, **{k: completos[a["link"]][k] for k in campos if k in completos[a["link"]]}}
+            novos_por_cli[c] = [
+                {**a, **{k: completos[a["link"]][k] for k in campos_dou if k in completos[a["link"]]}}
                 if a.get("link") in completos else a
-                for a in combinados[c]
+                for a in novos_por_cli[c]
             ]
 
-    SS["sint_dou"] = _sem_conteudo(combinados)
-    if SS.get("sint_versao"):
-        _gravar(INI, {"dou": SS["sint_dou"]})
+    n_novos_dou = sum(len(v) for v in novos_por_cli.values())
+    for c in abas:
+        combinados[c] = combinados[c] + novos_por_cli[c]
+
+    if existente_dou is None or n_novos_dou:
+        SS["sint_dou"] = _sem_conteudo(combinados)
+        if existente_dou is not None:
+            SS.pop("sint_arquivos", None)
+            SS.pop("sint_emails", None)
+        if SS.get("sint_versao"):
+            _gravar(INI, {"dou": SS["sint_dou"]})
+    if atualizar_dou_btn:
+        st.toast(f"{plural(n_novos_dou, 'ato novo adicionado', 'atos novos adicionados')} no DOU."
+                 if n_novos_dou else "Nenhum ato novo no DOU.")
 dou_por_cli = SS.get("sint_dou", {})
 
 # proposições acompanhadas: as novas da Divisão entram na lista; depois, a tramitação da semana
@@ -870,8 +1054,9 @@ if AGENDA_SHEET_ID:
     if div.get("proposicoes") and not SS.get("sint_acomp_ok"):
         try:
             ws = _gc().open_by_key(AGENDA_SHEET_ID).worksheet(ss.ABA_ACOMP)
-            SS["sint_acomp_n"] = ss.acrescentar_novas(ws, div["proposicoes"], ss.ler_acompanhadas(ws),
-                                                      hoje.strftime("%d/%m/%Y"))
+            n_acomp = ss.acrescentar_novas(ws, div["proposicoes"], ss.ler_acompanhadas(ws),
+                                           hoje.strftime("%d/%m/%Y"))
+            SS["sint_acomp_n"] = SS.get("sint_acomp_n", 0) + n_acomp
         except Exception as e:  # noqa: BLE001
             st.warning(f"Não consegui pôr as novas proposições na lista de acompanhadas: {e}")
         SS["sint_acomp_ok"] = True

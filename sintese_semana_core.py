@@ -737,7 +737,8 @@ def _pedacos_docx(el, rels) -> list[list[tuple[str, str | None]]]:
 
 def _audiencias_pdf(doc) -> list[dict]:
     import fitz
-    linhas, dentro, ativo, quebrou = [], False, False, False
+    tem_modelo = any(ln.strip().lower().startswith("modelo") for pg in doc for ln in pg.get_text().splitlines())
+    linhas, dentro, ativo, quebrou = [], False, not tem_modelo, False
     for pg in doc:
         links = [(fitz.Rect(l["from"]), l["uri"]) for l in pg.get_links() if l.get("uri")]
         palavras = pg.get_text("words")  # x0, y0, x1, y1, texto, bloco, linha
@@ -834,12 +835,16 @@ def ler_divisao(dados: bytes, nome: str) -> dict:
 def _ler_divisao_docx(dados: bytes) -> dict:
     import docx
     d = docx.Document(io.BytesIO(dados))
-    noticias, secao, ativo = [], "", False
-    linhas_aud, em_aud = [], False
     body = d.element.body
     W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
     rels = d.part.rels
+    tem_modelo = any(
+        "".join(t.text or "" for t in el.iter(W + "t")).strip().lower().startswith("modelo")
+        for el in body.iterchildren() if el.tag == W + "p"
+    )
+    noticias, secao, ativo = [], "", not tem_modelo
+    linhas_aud, em_aud = [], False
     for el in body.iterchildren():
         if el.tag != W + "p":
             continue
@@ -910,7 +915,8 @@ def _ler_divisao_pdf(dados: bytes) -> dict:
             if ln.get("uri"):
                 eventos.append((pno, ln["from"].y0, "u", ln["uri"]))
     eventos.sort(key=lambda e: (e[0], e[1], e[2] == "u"))
-    noticias, secao, ativo, vistos, em_aud = [], "", False, set(), False
+    tem_modelo = any(tipo == "t" and val.lower().startswith("modelo") for _, _, tipo, val in eventos)
+    noticias, secao, ativo, vistos, em_aud = [], "", not tem_modelo, set(), False
     for _, _, tipo, val in eventos:
         if tipo == "t":
             if _FIM_NOTICIAS.match(val):
@@ -1058,15 +1064,150 @@ def _pedaco_de_url(t: str) -> bool:
     return " " not in t and bool(re.search(r"[-/_.=?]", t))
 
 
+def normalizar_url(url: str) -> str:
+    """Chave estável de URL para deduplicar notícias e atos entre versões da Divisão."""
+    return (url or "").strip().split("#")[0].rstrip("/")
+
+
 def _dedup(noticias: list[dict]) -> list[dict]:
     vistos, out = set(), []
     for n in noticias:
-        chave = n["url"].split("#")[0].rstrip("/")
+        chave = normalizar_url(n["url"])
         if chave in vistos:
             continue
         vistos.add(chave)
         out.append(n)
     return out
+
+
+def _mesclar_clientes(atuais: list, novos: list) -> tuple[list[tuple[str, bool]], bool]:
+    """Une listas [(cliente, duvida)] preservando ordem; sem '?' prevalece sobre '?'."""
+    out = [(c, bool(d)) for c, d in (atuais or [])]
+    mudou = False
+    for c, d in (novos or []):
+        d = bool(d)
+        i = next((k for k, (x, _) in enumerate(out) if x == c), None)
+        if i is None:
+            out.append((c, d))
+            mudou = True
+        elif out[i][1] and not d:
+            out[i] = (c, False)
+            mudou = True
+    return out, mudou
+
+
+def _chave_prop(p: dict) -> tuple[str, str]:
+    return (re.sub(r"\s+", " ", p["proposicao"]).upper(), (p.get("link") or p.get("ementa", "")).strip().lower())
+
+
+def _chave_aud(a: dict) -> tuple[str, str]:
+    u = normalizar_url(a.get("url", ""))
+    if u:
+        return ("u", u)
+    return ("t", re.sub(r"\W+", " ", (a.get("titulo") or "").lower()).strip())
+
+
+def mesclar_divisoes(atual: dict, nova: dict) -> tuple[dict, dict]:
+    """Soma itens novos de `nova` em `atual`, descartando repetidos e preservando a ordem anterior.
+
+    Funciona tanto quando a equipe sobe o Word inteiro atualizado quanto quando sobe um Word
+    só com o que entrou depois. Devolve (divisao_mesclada, contagem_novos).
+    """
+    resumo = {"noticias": 0, "proposicoes": 0, "audiencias": 0, "dou": 0}
+
+    # 1. Notícias (só anexa no fim para preservar índices de clipping)
+    nots = [dict(n) for n in (atual.get("noticias") or [])]
+    vistos_n = {normalizar_url(n.get("url", "")) for n in nots if n.get("url")}
+    for n in (nova.get("noticias") or []):
+        ch = normalizar_url(n.get("url", ""))
+        if not ch or ch in vistos_n:
+            continue
+        vistos_n.add(ch)
+        nots.append(dict(n))
+        resumo["noticias"] += 1
+
+    # 2. Novas proposições
+    props = [{**p, "clientes": [(c, bool(d)) for c, d in p.get("clientes") or []]}
+             for p in (atual.get("proposicoes") or [])]
+    por_prop = {_chave_prop(p): p for p in props}
+    for p in (nova.get("proposicoes") or []):
+        ch = _chave_prop(p)
+        ja = por_prop.get(ch)
+        if ja is None:
+            novo_p = {**p, "clientes": [(c, bool(d)) for c, d in p.get("clientes") or []]}
+            props.append(novo_p)
+            por_prop[ch] = novo_p
+            resumo["proposicoes"] += 1
+        else:
+            ja["clientes"], mudou = _mesclar_clientes(ja["clientes"], p.get("clientes") or [])
+            for k in ("ementa", "autor"):
+                if len(p.get(k) or "") > len(ja.get(k) or ""):
+                    ja[k] = p[k]
+            if mudou:
+                resumo["proposicoes"] += 1
+
+    # 3. Audiências públicas (mantém título/url existentes para não mudar a chave da revisão)
+    auds = [{**a, "clientes": [(c, bool(d)) for c, d in a.get("clientes") or []],
+             "nao_lidos": list(a.get("nao_lidos") or [])}
+            for a in (atual.get("audiencias") or [])]
+    por_aud = {_chave_aud(a): a for a in auds}
+    for a in (nova.get("audiencias") or []):
+        ch = _chave_aud(a)
+        ja = por_aud.get(ch)
+        if ja is None:
+            novo_a = {**a, "clientes": [(c, bool(d)) for c, d in a.get("clientes") or []],
+                      "nao_lidos": list(a.get("nao_lidos") or [])}
+            auds.append(novo_a)
+            por_aud[ch] = novo_a
+            resumo["audiencias"] += 1
+        else:
+            ja["clientes"], mudou = _mesclar_clientes(ja["clientes"], a.get("clientes") or [])
+            for nl in a.get("nao_lidos") or []:
+                if nl not in ja["nao_lidos"]:
+                    ja["nao_lidos"].append(nl)
+            if mudou:
+                resumo["audiencias"] += 1
+
+    # 4. Atos do DOU da Divisão
+    dou = [{**a, "clientes": [(c, bool(d)) for c, d in a.get("clientes") or []]}
+           for a in (atual.get("dou") or [])]
+    por_link, por_ato = {}, {}
+    for a in dou:
+        lk = normalizar_url(a.get("link", ""))
+        at = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
+        if lk:
+            por_link[lk] = a
+        if at:
+            por_ato[at] = a
+    for a in (nova.get("dou") or []):
+        lk = normalizar_url(a.get("link", ""))
+        at = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
+        ja = (por_link.get(lk) if lk else None) or (por_ato.get(at) if at else None)
+        if ja is None:
+            novo_d = {**a, "clientes": [(c, bool(d)) for c, d in a.get("clientes") or []]}
+            dou.append(novo_d)
+            if lk:
+                por_link[lk] = novo_d
+            if at:
+                por_ato[at] = novo_d
+            resumo["dou"] += 1
+        else:
+            ja["clientes"], mudou = _mesclar_clientes(ja["clientes"], a.get("clientes") or [])
+            for k in ("ato", "link", "orgao", "resumo", "publicado", "data"):
+                if not ja.get(k) and a.get(k):
+                    ja[k] = a[k]
+            if ja.get("orgao_topo") in ("", "OUTROS") and a.get("orgao_topo") and a["orgao_topo"] != "OUTROS":
+                ja["orgao_topo"] = a["orgao_topo"]
+            if mudou:
+                resumo["dou"] += 1
+
+    return {"noticias": nots, "proposicoes": props, "dou": dou, "audiencias": auds}, resumo
+
+
+def noticias_pendentes(div_noticias: list[dict], ja_lidas: list[dict] | None) -> list[dict]:
+    """Notícias da Divisão que ainda não foram baixadas/processadas nesta rodada."""
+    vistas = {normalizar_url(n.get("url", "")) for n in (ja_lidas or []) if n.get("url")}
+    return [n for n in (div_noticias or []) if normalizar_url(n.get("url", "")) not in vistas]
 
 
 # ─── Download das notícias ───────────────────────────────────────────────────
