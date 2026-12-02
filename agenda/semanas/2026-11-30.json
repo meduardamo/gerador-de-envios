@@ -7266,26 +7266,6 @@
    "reuniaoLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/34/reuniao/15108",
    "situacao": "",
    "reuniao": "Reunião Extraordinária",
-   "id": "SF-15108-113305",
-   "tipo": "materia",
-   "rotulo": "Deliberativa",
-   "titulo": "PL 2926/2023",
-   "tituloLink": "https://www25.senado.leg.br/web/atividade/materias/-/materia/166290",
-   "ementa": "Dispõe sobre as instituições operadoras de infraestruturas do mercado financeiro no âmbito do Sistema de Pagamentos Brasileiro; altera o Decreto-Lei nº 73, de 21 de novembro de 1966, e as Leis nºs 6.385, de 7 de dezembro de 1976, 11.101, de 9 de fevereiro de 2005, e 12.865, de 9 de outubro de 2013; e revoga a Lei nº 10.214, de 27 de março de 2001, e dispositivos das Leis nºs 4.595, de 31 de dezembro de 1964, 12.810, de 15 de maio de 2013, 13.506, de 13 de novembro de 2017, e 13.986, de 7 de abril de 2020.",
-   "autor": "Câmara dos Deputados",
-   "relator": "Rogério Carvalho (PT/SE)",
-   "parecer": "Favorável ao Projeto, à Emenda n° 1-CAE (de redação), à Emenda n° 2-CAE (de redação), nos termos da Subemenda de redação que apresenta, e contrário às Emendas nº 3, 4, 5 e 6.",
-   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/d8bbd36c-c0c5-45d2-bbd8-13bf949e1fe2"
-  },
-  {
-   "casa": "SF",
-   "dia": "2026-12-02",
-   "ordem": "09:00",
-   "hora": "9h",
-   "colegiado": "COMISSÃO DE CONSTITUIÇÃO, JUSTIÇA E CIDADANIA (CCJ)",
-   "reuniaoLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/34/reuniao/15108",
-   "situacao": "",
-   "reuniao": "Reunião Extraordinária",
    "id": "SF-15108-113303",
    "tipo": "materia",
    "rotulo": "Deliberativa",
@@ -7354,8 +7334,8 @@
    "ementa": "Altera a Resolução nº 20, de 17 de março de 1993, que institui o Código de Ética e Decoro Parlamentar do Senado, para prever a conduta da violência de gênero e raça como infração à ética parlamentar e lhe cominar a pena correspondente.",
    "autor": "Leany Lemos (PSB/DF)",
    "relator": "Eliziane Gama (PSD/MA)",
-   "parecer": "Favorável ao Projeto.",
-   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/d18ccd0a-ed1f-45ff-b807-f762ce319fb4"
+   "parecer": "Favorável ao Projeto, com a emenda de redação que apresenta.",
+   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/c65d0df8-fc6b-4c64-a918-e49ddf165b54"
   },
   {
    "casa": "SF",
@@ -7653,8 +7633,8 @@
    "ementa": "Dispõe sobre a política industrial, tecnológica, de inovação e de comércio exterior brasileira; altera as Leis nºs 15.122, de 11 de abril de 2025, 14.133, de 1º de abril de 2021 (Lei de Licitações e Contratos Administrativos), 8.987, de 13 de fevereiro de 1995, e 11.079, de 30 de dezembro de 2004; e revoga dispositivo da Lei nº 14.195, de 26 de agosto de 2021.",
    "autor": "Câmara dos Deputados",
    "relator": "Flávio Arns (PSB/PR)",
-   "parecer": "Não apresentado.",
-   "parecerLink": ""
+   "parecer": "Favorável ao projeto e à emenda nº 1–CAE, contrário à emenda nº 2–CCT, com a apresentação de 5 (cinco) emendas de redação.",
+   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/838f92f0-1be7-4620-8ab2-cdb501f6682e"
   },
   {
    "casa": "SF",
@@ -7673,7 +7653,7 @@
    "ementa": "Altera a Lei nº 7.565, de 19 de dezembro de 1986, para prover base legal à regulamentação do uso de aeronaves autônomas e remotamente pilotadas no Brasil, e a Lei nº 10.973, de 2 de dezembro de 2004, para dar prioridade, pelo período mínimo de 2026 a 2030, ao incentivo à inovação e à pesquisa científica e tecnológica ligada às aeronaves autônomas e remotamente pilotadas.",
    "autor": "Confúcio Moura (MDB/RO)",
    "relator": "Efraim Filho (PL/PB)",
-   "parecer": "Favorável ao projeto, com uma Emenda de redação que apresenta, e favorável à Emenda n° 1-CCT e à Emenda n° 2-CCT, na forma da subemenda substitutiva à Emenda n° 2-CCT.",
+   "parecer": "Favorável ao projeto, com uma emenda de redação que apresenta, e favorável à emenda n° 1-CCT e à emenda n° 2-CCT, na forma da subemenda substitutiva à emenda n° 2-CCT.",
    "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/9c719976-1218-415d-8519-59a75f3f5561"
   },
   {
@@ -8995,6 +8975,50 @@
   {
    "casa": "SF",
    "dia": "2026-12-02",
+   "ordem": "11:00",
+   "hora": "11h",
+   "colegiado": "COMISSÃO DE DIREITOS HUMANOS E LEGISLAÇÃO PARTICIPATIVA (CDH)",
+   "reuniaoLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/834/reuniao/15087",
+   "situacao": "",
+   "reuniao": "Reunião Extraordinária",
+   "id": "SF-15087-113446",
+   "tipo": "materia",
+   "rotulo": "Deliberativa",
+   "titulo": "PL 810/2020",
+   "tituloLink": "https://www25.senado.leg.br/web/atividade/materias/-/materia/159464",
+   "ementa": "Altera a Lei nº 8.629, de 25 de fevereiro de 1993 (Lei da Reforma Agrária), para prever a adoção de medidas de estímulo e de facilitação da titulação de terras a mulheres trabalhadoras rurais da agricultura familiar no âmbito da reforma agrária e para incluir grupos prioritários no processo de seleção do Programa Nacional de Reforma Agrária.",
+   "autor": "Câmara dos Deputados",
+   "relator": "Paulo Paim (PT/RS)",
+   "parecer": "Favorável às emendas de plenário nºs 7 e 8.",
+   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/34615311-e6d4-465c-8f93-ed53f73084d0"
+  },
+  {
+   "casa": "SF",
+   "dia": "2026-12-02",
+   "ordem": "13:30",
+   "hora": "13h30",
+   "colegiado": "COMISSÃO DE EDUCAÇÃO E CULTURA (CE)",
+   "reuniaoLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/47/reuniao/15122",
+   "situacao": "",
+   "reuniao": "Audiência Pública Interativa",
+   "id": "SF-15122-19484",
+   "tipo": "audiencia",
+   "rotulo": "Audiência Pública Interativa",
+   "titulo": "Audiência Pública Interativa",
+   "tituloLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/47/reuniao/15122",
+   "ementa": "Debater os impactos do casamento infantil na garantia de direitos de crianças e adolescentes, especialmente meninas, considerando seus efeitos sobre a educação, a saúde, a proteção social, a autonomia e as oportunidades de desenvolvimento, bem como discutir medidas legislativas e políticas públicas voltadas à prevenção e à eliminação dessa prática no Brasil, em alusão ao Dia Internacional para a Eliminação do Casamento Infantil, Precoce e Forçado, celebrado em 27 de novembro.",
+   "convidados": [
+    "Sra. Anna Cunha, Oficial de Programas do Fundo de População das Nações Unidas (UNFPA) no Brasil",
+    "Sra. Célia Carvalho Nahas, Coordenadora-Geral de Enfrentamento às Violências do Ministério dos Direitos Humanos e da Cidadania (MDHC)",
+    "Sr. Flavio Debique, Diretor de Programas e Advocacy da Plan International",
+    "Sra. Renata Lúcia Mota Lima de Oliveira Rivitti, Promotora de Justiça do Ministério Público do Estado de São Paulo e membro colaboradora da Comissão da Infância, Juventude e Educação (CIJE/CNMP)",
+    "Sra. Maria Sônia de Jesus, Representante da Sociedade Civil",
+    "Sra. Maria Eduarda Manso Mostaço, Representante da Family Talks"
+   ]
+  },
+  {
+   "casa": "SF",
+   "dia": "2026-12-02",
    "ordem": "14:00",
    "hora": "14h",
    "colegiado": "COMISSÃO DE SEGURANÇA PÚBLICA (CSP)",
@@ -9117,30 +9141,6 @@
    "dia": "2026-12-02",
    "ordem": "14:00",
    "hora": "14h",
-   "colegiado": "COMISSÃO DE EDUCAÇÃO E CULTURA (CE)",
-   "reuniaoLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/47/reuniao/15122",
-   "situacao": "",
-   "reuniao": "Audiência Pública Interativa",
-   "id": "SF-15122-19484",
-   "tipo": "audiencia",
-   "rotulo": "Audiência Pública Interativa",
-   "titulo": "Audiência Pública Interativa",
-   "tituloLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/47/reuniao/15122",
-   "ementa": "Debater os impactos do casamento infantil na garantia de direitos de crianças e adolescentes, especialmente meninas, considerando seus efeitos sobre a educação, a saúde, a proteção social, a autonomia e as oportunidades de desenvolvimento, bem como discutir medidas legislativas e políticas públicas voltadas à prevenção e à eliminação dessa prática no Brasil, em alusão ao Dia Internacional para a Eliminação do Casamento Infantil, Precoce e Forçado, celebrado em 27 de novembro.",
-   "convidados": [
-    "Sra. Anna Cunha, Oficial de Programas do Fundo de População das Nações Unidas (UNFPA) no Brasil",
-    "Sra. Célia Carvalho Nahas, Coordenadora-Geral de Enfrentamento às Violências do Ministério dos Direitos Humanos e da Cidadania (MDHC)",
-    "Sr. Flavio Debique, Diretor de Programas e Advocacy da Plan International",
-    "Sra. Renata Lúcia Mota Lima de Oliveira Rivitti, Promotora de Justiça do Ministério Público do Estado de São Paulo e membro colaboradora da Comissão da Infância, Juventude e Educação (CIJE/CNMP)",
-    "Sra. Maria Sônia de Jesus, Representante da Sociedade Civil",
-    "Sr. Rodolfo Canônico, Co-fundador e Diretor de Relações Governamentais da Family Talks"
-   ]
-  },
-  {
-   "casa": "SF",
-   "dia": "2026-12-02",
-   "ordem": "14:00",
-   "hora": "14h",
    "colegiado": "PLENÁRIO",
    "reuniaoLink": "https://www25.senado.leg.br/web/atividade/sessao-plenaria/-/pauta/594184",
    "situacao": "",
@@ -9207,6 +9207,23 @@
    "ementa": "Altera a Lei nº 13.830, de 13 de maio de 2019, para autorizar a inclusão da equoterapia entre as práticas previstas na Política Nacional de Práticas Integrativas e Complementares (PNPIC), no âmbito do Sistema Único de Saúde (SUS).",
    "autor": "André Ferreira",
    "parecer": "Parecer favorável nº 35, de 2025, da Comissão de Assuntos Sociais, Relator: Senador Nelsinho Trad."
+  },
+  {
+   "casa": "SF",
+   "dia": "2026-12-02",
+   "ordem": "14:30",
+   "hora": "14h30",
+   "colegiado": "REPRESENTAÇÃO BRASILEIRA NO PARLAMENTO DO MERCOSUL (CPCMS)",
+   "reuniaoLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/1916/reuniao/15127",
+   "situacao": "",
+   "reuniao": "Deliberativa",
+   "id": "SF-15127-19490",
+   "tipo": "evento",
+   "rotulo": "Deliberativa",
+   "titulo": "Deliberativa",
+   "tituloLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/1916/reuniao/15127",
+   "ementa": "Discussão e votação de propostas legislativas.",
+   "convidados": []
   },
   {
    "casa": "SF",
@@ -9431,6 +9448,22 @@
   {
    "casa": "SF",
    "dia": "2026-12-03",
+   "ordem": "10:00",
+   "hora": "10h",
+   "colegiado": "PLENÁRIO (CONGRESSO NACIONAL)",
+   "reuniaoLink": "https://www25.senado.leg.br/web/atividade/sessao-plenaria/-/pauta/603105",
+   "situacao": "",
+   "reuniao": "Sessão solene",
+   "id": "SF-PLEN-603105",
+   "tipo": "evento",
+   "rotulo": "Sessão do congresso nacional",
+   "titulo": "Sessão do congresso nacional",
+   "tituloLink": "https://www25.senado.leg.br/web/atividade/sessao-plenaria/-/pauta/603105",
+   "ementa": "Sessão Solene destinada à promulgação da Emenda Constitucional nº 142, de 2026, oriunda da Proposta de Emenda à Constituição nº 18, de 2025 que \"altera os arts. 5º, 15, 22, 23, 24, 40, 49, 84, 103-B, 130-A e 144 da Constituição Federal e o art. 76 do Ato das Disposições Constitucionais Transitórias; acrescenta os arts. 144-A e 144-B à Constituição Federal e os arts. 139 e 140 ao Ato das Disposições Constitucionais Transitórias; e dá outras providências\"."
+  },
+  {
+   "casa": "SF",
+   "dia": "2026-12-03",
    "ordem": "11:00",
    "hora": "11h",
    "colegiado": "PLENÁRIO",
@@ -9444,7 +9477,7 @@
    "tituloLink": "https://www25.senado.leg.br/web/atividade/materias/-/materia/175516",
    "ementa": "Altera a Lei nº 14.301, de 7 de janeiro de 2022, para prorrogar o prazo de vigência da não incidência do Adicional ao Frete para a Renovação da Marinha Mercante (AFRMM) nas navegações de cabotagem, interior fluvial e lacustre, desde que a origem ou o destino seja porto localizado na Região Norte ou Nordeste do País.",
    "autor": "Benes Leocádio",
-   "parecer": "Pendente de parecer. (Pendente de apresentação de requerimento de urgência.)"
+   "parecer": "Pendente de parecer. Designado Relator de Plenário o Senador Styvenson Valentim. (Pendente de deliberação do Requerimento nº 823, de 2026, de Líderes, que solicita urgência para a matéria, nos termos dos arts. 336, III, e 338, III, do Regimento Interno do Senado Federal.)"
   },
   {
    "casa": "SF",
@@ -9568,8 +9601,10 @@
    "ementa": "Celebrar o Dia Nacional do Delegado de Polícia."
   }
  ],
- "erros": [],
- "coletadoEm": "01/12 09:00",
+ "erros": [
+  "Câmara: 429 Client Error: Too Many Requests for url: https://dadosabertos.camara.leg.br/api/v2/proposicoes/2528054/autores (mantida a pauta da coleta de 01/12 09:00)"
+ ],
+ "coletadoEm": "02/12 03:24",
  "idsSegunda": [
   "SF-15085-19436",
   "SF-PLEN-585268",
