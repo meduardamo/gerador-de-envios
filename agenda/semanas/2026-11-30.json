@@ -1885,7 +1885,7 @@
    "autor": "Marcos Tavares (PDT/RJ)",
    "relator": "Silvia Cristina (PP/RO)",
    "parecer": "Pela aprovação, com substitutivo.",
-   "parecerLink": "https://www.camara.leg.br/proposicoesWeb/prop_mostrarintegra?codteor=2935678"
+   "parecerLink": "https://www.camara.leg.br/proposicoesWeb/prop_mostrarintegra?codteor=3208053"
   },
   {
    "casa": "CD",
@@ -4880,12 +4880,23 @@
    "tipo": "materia",
    "rotulo": "Requerimento",
    "titulo": "REQ 87/2026",
-   "ementa": "Requer aditamento ao Requerimento nº 75/2026, que requer a realização de audiência pública para debater a proposta da Agência Nacional de Energia Elétrica – ANEEL de enquadramento automático de consumidores de baixa tensão na “Tarifa Hora Certa” e seus impactos econômicos, para inclusão de convidado.",
+   "ementa": "Requer aditamento ao Requerimento nº 75/2026, que requer a realização de audiência pública para debater a proposta da Agência Nacional de Energia Elétrica – ANEEL de enquadramento automático de consumidores de baixa tensão na “Tarifa Hora Certa” e seus impactos econômicos, para inclusão de convidados.",
    "tituloLink": "https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao=2660698",
    "autor": "Luiz Gastão (PSD/CE)",
    "relator": "",
    "parecer": "",
-   "parecerLink": ""
+   "parecerLink": "",
+   "convidados": [
+    "representante da Associação Brasileira de Energia Solar Fotovoltaica – ABSOLAR",
+    "representante da Associação Brasileira de Grandes Consumidores Industriais de Energia e de Consumidores Livres – ABRACE Energia",
+    "representante da Associação Nacional dos Consumidores de Energia – ANACE",
+    "representante da Frente Nacional dos Consumidores de Energia",
+    "representante da Associação Brasileira de Soluções de Armazenamento de Energia – ABSAE",
+    "representante da Associação Brasileira das Empresas Geradoras de Energia Elétrica – ABRAGE",
+    "representante da Associação Brasileira dos Produtores Independentes de Energia Elétrica – APINE",
+    "representante da Associação Brasileira dos Investidores em Autoprodução de Energia – ABIAPE",
+    "representante do Operador Nacional do Sistema Elétrico – ONS"
+   ]
   },
   {
    "casa": "CD",
@@ -9813,7 +9824,7 @@
    "ementa": "Altera a Lei nº 5.194, de 24 de dezembro de 1966, que regula o exercício das profissões de engenheiro, arquiteto e engenheiro-agrônomo; e revoga a Lei nº 8.195, de 26 de junho de 1991. Regula o exercício das profissões de engenheiro e de engenheiro-agrônomo e dá outras providências.",
    "autor": "Câmara dos Deputados",
    "relator": "Fabiano Contarato (PT/ES)",
-   "parecer": "Favorável ao Projeto, com a emenda de redação que apresenta, e contrário às Emendas nºs 1 a 26.",
+   "parecer": "Favorável ao Projeto, com a emenda de redação que apresenta, e contrário às Emendas nºs 1 a 31.",
    "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/a416da53-78b6-4372-a7a8-298ff6506a04"
   },
   {
@@ -9913,8 +9924,8 @@
    "ementa": "Veda qualquer alteração, adaptação, edição, supressão ou adição nos textos da Bíblia Sagrada, para manter a inviolabilidade de seus capítulos e versículos, e garante a pregação do seu conteúdo em todo o território nacional.",
    "autor": "Câmara dos Deputados",
    "relator": "Otto Alencar (PSD/BA)",
-   "parecer": "A ser apresentado.",
-   "parecerLink": ""
+   "parecer": "Favorável ao Projeto, com a emenda de redação que apresenta, e contrário à Emenda nº 1.",
+   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/c95e3ab2-c102-4f1f-bc81-566fbccce94e"
   },
   {
    "casa": "SF",
@@ -9973,8 +9984,8 @@
    "ementa": "Dispõe sobre a comercialização, propaganda, publicidade e promoção comercial de alimentos e bebidas ultraprocessados e uso de frituras e gordura trans em escolas públicas e privadas, em âmbito nacional.",
    "autor": "Jaques Wagner (PT/BA)",
    "relator": "Dra. Eudócia (PSDB/AL)",
-   "parecer": "Pela aprovação do projeto e das Subemendas nº 2 e 3 à Emenda nº 4-CE (substitutivo), nos termos de emenda substitutiva que apresenta.",
-   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/1936a98a-9edd-4e2b-b73f-1330f0ec6ecc"
+   "parecer": "Pela aprovação do projeto e das Subemendas nº 2 e 3, com aprovação parcial da Subemenda nº 10 à Emenda nº 4-CE (substitutivo), nos termos de emenda substitutiva que apresenta.",
+   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/5bf72029-25f9-4f6e-9a19-933a18c7bf0c"
   },
   {
    "casa": "SF",
@@ -10192,7 +10203,7 @@
    "ementa": "Dispõe sobre a política industrial, tecnológica, de inovação e de comércio exterior brasileira; altera as Leis nºs 15.122, de 11 de abril de 2025, 14.133, de 1º de abril de 2021 (Lei de Licitações e Contratos Administrativos), 8.987, de 13 de fevereiro de 1995, e 11.079, de 30 de dezembro de 2004; e revoga dispositivo da Lei nº 14.195, de 26 de agosto de 2021.",
    "autor": "Câmara dos Deputados",
    "relator": "Flávio Arns (PSB/PR)",
-   "parecer": "Favorável ao projeto e à emenda nº 1–CAE, contrário à emenda nº 2–CCT, com a apresentação de 5 (cinco) emendas de redação.",
+   "parecer": "Favorável ao projeto e à emenda nº 1–CAE, com apresentação de 5 (cinco) emendas de redação e contrário às emendas nº 2 e 3.",
    "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/838f92f0-1be7-4620-8ab2-cdb501f6682e"
   },
   {
@@ -10212,7 +10223,7 @@
    "ementa": "Altera a Lei nº 7.565, de 19 de dezembro de 1986, para prover base legal à regulamentação do uso de aeronaves autônomas e remotamente pilotadas no Brasil, e a Lei nº 10.973, de 2 de dezembro de 2004, para dar prioridade, pelo período mínimo de 2026 a 2030, ao incentivo à inovação e à pesquisa científica e tecnológica ligada às aeronaves autônomas e remotamente pilotadas.",
    "autor": "Confúcio Moura (MDB/RO)",
    "relator": "Efraim Filho (PL/PB)",
-   "parecer": "Favorável ao projeto, com uma emenda de redação que apresenta, e favorável à emenda n° 1-CCT e à emenda n° 2-CCT, na forma da subemenda substitutiva à emenda n° 2-CCT.",
+   "parecer": "Favorável ao projeto, com uma emenda de redação que apresenta, e favorável à emenda n° 1 e à emenda n° 2, na forma da subemenda substitutiva.",
    "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/9c719976-1218-415d-8519-59a75f3f5561"
   },
   {
@@ -10233,7 +10244,7 @@
    "autor": "Câmara dos Deputados",
    "relator": "Astronauta Marcos Pontes (PL/SP)",
    "parecer": "Pela apresentação de requerimento de informações dirigido ao ministro de Estado das Comunicações.",
-   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/ccd20190-0b30-49b9-af96-fb3bedc480d4"
+   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/8257033b-04e6-4dbb-b6f9-56a1311512d1"
   },
   {
    "casa": "SF",
@@ -10253,7 +10264,7 @@
    "autor": "Câmara dos Deputados",
    "relator": "Astronauta Marcos Pontes (PL/SP)",
    "parecer": "Pela apresentação de requerimento de informações dirigido ao ministro de Estado das Comunicações.",
-   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/b4786e6b-04b5-4d99-961b-f79d67409f5a"
+   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/156e0ab0-bfff-442b-8f9d-29bc13d6a2f9"
   },
   {
    "casa": "SF",
@@ -11653,7 +11664,7 @@
    "autor": "Rogério Carvalho (PT/SE)",
    "relator": "Flávio Bolsonaro (PL/RJ)",
    "parecer": "Pelo arquivamento do projeto.",
-   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/b3aa8f20-c541-4f84-9bd7-a11ebb79580f"
+   "parecerLink": "https://legis.senado.leg.br/sdleg-getter/documento/download/8b5de225-64f3-484e-b3d8-095c9f2e2e10"
   },
   {
    "casa": "SF",
@@ -12160,10 +12171,8 @@
    "ementa": "Celebrar o Dia Nacional do Delegado de Polícia."
   }
  ],
- "erros": [
-  "Câmara: HTTPSConnectionPool(host='dadosabertos.camara.leg.br', port=443): Max retries exceeded with url: /api/v2/eventos?dataInicio=2026-11-30&dataFim=2026-12-04&itens=100&ordem=ASC&ordenarPor=dataHoraInicio (Caused by ConnectTimeoutError(<HTTPSConnection(host='dadosabertos.camara.leg.br', port=443) at 0x7f7ac245a900>, 'Connection to dadosabertos.camara.leg.br timed out. (connect timeout=30)')) (mantida a pauta da coleta de 02/12 07:06)"
- ],
- "coletadoEm": "02/12 07:45",
+ "erros": [],
+ "coletadoEm": "02/12 09:00",
  "idsSegunda": [
   "SF-15085-19436",
   "SF-PLEN-585268",
