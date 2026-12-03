@@ -639,7 +639,7 @@ def _por_em(parte: str) -> str:
 if SS.get("sint_div") and META.get("divisao"):
     st.markdown(f'<p class="eg-explica">Divisão desta semana enviada por {esc(_por_em("divisao"))}. '
                 'Quem abrir a página vê a mesma rodada. Subir outro arquivo (inteiro ou só com o que entrou depois) '
-                'acrescenta só o que é novo e mantém os bullets e edições já feitos. '
+                'acrescenta só o que é novo, gera os bullets das notícias novas e mantém os bullets e edições já feitos. '
                 'Para recomeçar do zero, use <strong>Limpar tudo</strong> na barra lateral.</p>', unsafe_allow_html=True)
 arq = st.file_uploader("Divisão semanal - Saúde", type=["docx", "pdf"], label_visibility="collapsed",
                        key=f"sint_div_arq_{SS.get('sint_upload_ver', 0)}")
@@ -667,6 +667,8 @@ if arq is not None:
                         SS.pop(k, None)
                     if novos["dou"] and SS.get("sint_dou") is not None:
                         SS["_atualizar_dou"] = True
+                    if novos["noticias"] and SS.get("sint_bullets"):
+                        SS["_gerar_novas_auto"] = True  # as notícias novas viram bullet logo depois do upload
                     if SS.get("sint_versao"):
                         _gravar(INI, {"divisao": SS["sint_div"]})
                     else:
@@ -777,6 +779,9 @@ with st.container(horizontal=True, vertical_alignment="center", gap="small", key
 
 if atualizar_dou_btn:
     SS["_atualizar_dou"] = True
+
+if SS.pop("_gerar_novas_auto", False) and nots_novas and not gerar_tudo:
+    gerar_novas = True
 
 if gerar_novas:
     if not GEMINI_API_KEY:
