@@ -122,10 +122,16 @@ CLIENTES = {
 }
 
 # IDEC não usa Executivo/Legislativo: o corpo vai por área (síntese de 26 a 30/10/2026)
-# Conjuntura Política no fim: desde 03/12/2026 a seção CÂMARA/SENADO/EXECUTIVO/JUDICIÁRIO da Divisão vai para
-# todos os clientes, o IDEC inclusive (Mayara); fica por último para não virar a área padrão de bullet sem área
 AREAS_IDEC = ["Defesa do Consumidor", "Alimentação Adequada e Saudável", "Energia e Sustentabilidade",
-              "Saúde", "Telecomunicações e Direitos Digitais", "Consumo Sustentável", "Conjuntura Política"]
+              "Saúde", "Telecomunicações e Direitos Digitais", "Consumo Sustentável"]
+# desde 03/12/2026 a conjuntura vai para todos os clientes, o IDEC inclusive, e no IDEC entra em
+# Defesa do Consumidor, como a equipe fazia à mão (Mayara)
+AREA_CONJUNTURA_IDEC = "Defesa do Consumidor"
+
+
+def e_conjuntura(secao: str) -> bool:
+    """Seção de conjuntura política geral da Divisão (CÂMARA/SENADO/EXECUTIVO/JUDICIÁRIO ou similar)."""
+    return bool(re.search(r"c[âa]mara\s*/|senado\s*/|/\s*executivo|judici[áa]rio|conjuntura", secao or "", re.I))
 SECOES_PADRAO = ["Executivo", "Legislativo"]
 
 # como a coluna Cliente da tabela de proposições escreve cada um
@@ -1348,7 +1354,7 @@ def montar_prompt(cliente: str, noticias: list[dict], ini: dt.date, forcar: bool
             "- Notícias cuja 'Seção no documento interno' for de conjuntura política geral "
             "(CÂMARA/SENADO/EXECUTIVO/JUDICIÁRIO ou similar) são de interesse geral e DEVEM ser incluídas para o IDEC, "
             "mesmo sem relação direta com as áreas do IDEC.\n"
-            "- Classifique essas notícias na área 'Conjuntura Política' e no campo 'tema' use 'Conjuntura Política'."
+            "- Classifique essas notícias na área 'Defesa do Consumidor' e no campo 'tema' use 'Conjuntura Política'."
         )
     else:
         regra_secao = ('Classifique cada bullet em "Executivo" (governo, ministérios, agências, órgãos de controle, '
@@ -1521,6 +1527,8 @@ def gerar_bullets(client, modelo: str, cliente: str, noticias: list[dict], ini: 
             continue
         n = validas[i - 1]
         sec = b.get("secao") if b.get("secao") in secoes else secoes[0]
+        if cliente == "IDEC" and e_conjuntura(n.get("secao", "")):
+            sec = AREA_CONJUNTURA_IDEC
         texto_fonte = n.get("texto", "")
         docs = [d for d in (b.get("documentos") if isinstance(b.get("documentos"), list) else [])
                 if isinstance(d, dict) and d.get("url") and d.get("nome")
@@ -1534,6 +1542,41 @@ def gerar_bullets(client, modelo: str, cliente: str, noticias: list[dict], ini: 
     ordem = {s: i for i, s in enumerate(secoes)}
     out.sort(key=lambda b: ordem.get(b["secao"], 99))
     return out
+
+
+def _versao_central(textos: list[str]) -> int:
+    """Índice do texto mais parecido com os outros (o que menos destoa entre as versões da mesma notícia)."""
+    from difflib import SequenceMatcher
+    if len(textos) < 3:
+        return 0
+    return max(range(len(textos)), key=lambda k: sum(SequenceMatcher(None, textos[k], textos[j]).ratio()
+                                                     for j in range(len(textos)) if j != k))
+
+
+def unificar_por_noticia(bullets: dict[str, list[dict]], urls: set[str] | None = None) -> dict[str, list[dict]]:
+    """Um texto só por notícia (pedido da Mayara em 03/12/2026: a mesma notícia saía reescrita para cada
+    cliente). O modelo segue escolhendo, cliente a cliente, quem recebe a notícia; o título, o texto e os
+    documentos passam a ser os da versão central, para todos. A seção (Executivo/Legislativo) fica a da
+    versão central para todos os clientes comuns; o IDEC mantém a área dele. Muda a lista no lugar."""
+    grupos: dict[str, list[tuple[str, int]]] = {}
+    for c, lista in bullets.items():
+        for i, b in enumerate(lista):
+            u = normalizar_url(b.get("url", ""))
+            if u and (urls is None or u in urls):
+                grupos.setdefault(u, []).append((c, i))
+    for its in grupos.values():
+        if len(its) < 2:
+            continue
+        k = _versao_central([bullets[c][i]["titulo"] + " " + bullets[c][i]["texto"] for c, i in its])
+        ref = bullets[its[k][0]][its[k][1]]
+        sec_comum = next((bullets[c][i]["secao"] for c, i in [its[k]] + its if c != "IDEC"), None)
+        for c, i in its:
+            b = bullets[c][i]
+            b.update(titulo=ref["titulo"], texto=ref["texto"], tema=ref.get("tema", ""),
+                     documentos=list(ref.get("documentos") or []))
+            if c != "IDEC" and sec_comum:
+                b["secao"] = sec_comum
+    return bullets
 
 
 # ─── Movimentações (proposições acompanhadas + APIs da Câmara e do Senado) ────

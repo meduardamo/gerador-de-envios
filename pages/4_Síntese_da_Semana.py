@@ -287,7 +287,7 @@ def _aplicar_audiencia(ka: str, a: dict, alvos: list[tuple[str, str]]):
     _gravar_iguais({f"{k2}_{suf}": v for _, k2 in alvos for suf, v in vals.items()}, len(alvos))
 
 
-def _gravar_iguais(novos: dict, n_clientes: int):
+def _gravar_iguais(novos: dict, n_clientes: int, aviso: str | None = None):
     SS.update(novos)
     SS.pop("sint_arquivos", None)
     SS.pop("sint_emails", None)
@@ -300,7 +300,14 @@ def _gravar_iguais(novos: dict, n_clientes: int):
             SS["_assinatura"] = None
         except Exception as e:  # noqa: BLE001
             SS["_rev_erro"] = f"{type(e).__name__}: {e}"
-    SS["_toast"] = f"Título e texto aplicados em {n_clientes} {'cliente' if n_clientes == 1 else 'clientes'}."
+    SS["_toast"] = aviso or f"Título e texto aplicados em {n_clientes} {'cliente' if n_clientes == 1 else 'clientes'}."
+
+
+def _mudou_junto(chave: str, outras: list[str]):
+    """Campo do card da vista por tema: o texto vale para todos os clientes do card."""
+    v = SS.get(chave)
+    _gravar_iguais({chave: v, **{k: v for k in outras}}, len(outras) + 1,
+                   aviso=f"Mudança aplicada em {len(outras) + 1} clientes.")
 
 
 def _sem_texto(noticias: list[dict]) -> list[dict]:
@@ -361,11 +368,13 @@ def _ultima_mudanca(grupo: str) -> str:
     return f"{comp.quem_curto(ult['por']) or 'Alguém'} {acao} · {comp.hora_curta(ult['em'])}"
 
 
-def _campo(tipo, rotulo: str, chave: str, valor: str, **kw):
-    """text_input/text_area que grava na revisão ao sair do campo."""
+def _campo(tipo, rotulo: str, chave: str, valor: str, outras: list[str] | None = None, **kw):
+    """text_input/text_area que grava na revisão ao sair do campo (com outras: o mesmo valor nessas chaves)."""
     # value sempre preenchido: sem ele o Streamlit manda "" como padrão ao navegador, e o campo que
     # monta depois (popover Editar aberto numa rodada seguinte) devolvia "" no próximo clique, o
     # on_change gravava o vazio na revisão e o bullet perdia título e texto
+    if outras:
+        return tipo(rotulo, key=chave, on_change=_mudou_junto, args=(chave, outras), value=SS.get(chave, valor), **kw)
     return tipo(rotulo, key=chave, on_change=_mudou, args=(chave, INI, SS.get("sint_versao")),
                 value=SS.get(chave, valor), **kw)
 
@@ -375,7 +384,7 @@ def _com_links(texto: str) -> str:
     return "".join(_a(link, t) if link else _html.escape(t) for t, link in ss.partes_com_link(texto.strip()))
 
 
-def _por_link(chave: str, valor: str):
+def _por_link(chave: str, valor: str, outras: tuple = ()):
     """Callback do Pôr link: marca o trecho no texto e grava na revisão."""
     novo, erro = ss.por_link(SS.get(chave, valor), SS.get(f"lk_{chave}_t", ""), SS.get(f"lk_{chave}_u", ""))
     SS[f"lk_{chave}_erro"] = erro
@@ -385,16 +394,20 @@ def _por_link(chave: str, valor: str):
     SS[f"lk_{chave}_t"] = SS[f"lk_{chave}_u"] = ""
     SS.pop("sint_arquivos", None)
     SS.pop("sint_emails", None)
-    _mudou(chave, INI, SS.get("sint_versao"))
+    if outras:
+        _gravar_iguais({chave: novo, **{k: novo for k in outras}}, len(outras) + 1,
+                       aviso=f"Link posto em {len(outras) + 1} clientes.")
+    else:
+        _mudou(chave, INI, SS.get("sint_versao"))
 
 
-def _campo_link(chave: str, valor: str):
+def _campo_link(chave: str, valor: str, outras: tuple = ()):
     """Trecho + endereço + botão, para pôr link em qualquer parte do texto do item."""
     with st.container(horizontal=True, vertical_alignment="bottom", gap="small", key=f"lkbox_{chave}"):
         st.text_input("Trecho do texto", key=f"lk_{chave}_t", placeholder="Portaria 5.123/2026")
         st.text_input("Link", key=f"lk_{chave}_u", placeholder="https://...")
         st.button("Pôr link", key=f"lk_{chave}_go", icon=":material/add_link:", on_click=_por_link,
-                  args=(chave, valor))
+                  args=(chave, valor, tuple(outras)))
     if SS.get(f"lk_{chave}_erro"):
         st.caption(f":red[{SS[f'lk_{chave}_erro']}]")
     elif ss.partes_com_link(SS.get(chave, valor)) and ss.sem_links(SS.get(chave, valor)) != SS.get(chave, valor):
@@ -838,6 +851,7 @@ if gerar_novas:
             else:
                 erros_atual.pop(c, None)
     barra.empty()
+    ss.unificar_por_noticia(bullets_atual, {ss.normalizar_url(n["url"]) for n in nots_novas})
     SS["sint_noticias"] = list(SS.get("sint_noticias") or []) + _sem_texto(baixadas_novas)
     SS["sint_bullets"], SS["sint_erros"] = bullets_atual, erros_atual
     for k in ("sint_arquivos", "sint_emails"):
@@ -887,6 +901,7 @@ if gerar_tudo:
             if err:
                 erros[c] = err
     barra.empty()
+    ss.unificar_por_noticia(bullets)  # o modelo escolhe quem recebe; o texto da notícia é um só
     SS["sint_noticias"] = _sem_texto(SS["sint_noticias"])
     SS["sint_bullets"], SS["sint_erros"] = bullets, erros
     for k in list(SS.keys()):
@@ -1245,6 +1260,79 @@ def _card_aud(c: str, ka: str, a: dict, com_cliente: bool = False):
           f'<p class="sx-txt">{_com_links(txt)}</p>', valor=_aud_padrao(a), editar=_editar_aud)
 
 
+def _membro_bullet(c: str, i: int, b: dict) -> dict:
+    return {"c": c, "base": f"sb_{c}_{i}", "tit": b["titulo"], "txt": b["texto"], "sec": b["secao"], "on": True,
+            "docs": b.get("documentos") or [], "nota": b.get("adicionado", "")}
+
+
+def _membro_aud(c: str, ka: str, a: dict) -> dict:
+    return {"c": c, "base": ka, "tit": a["titulo"], "txt": a["texto"], "sec": a["secao"], "on": _aud_padrao(a),
+            "docs": [], "nota": ""}
+
+
+def _atual(m: dict) -> tuple[str, str]:
+    return SS.get(f"{m['base']}_t", m["tit"]), SS.get(f"{m['base']}_x", m["txt"])
+
+
+def _rotulo_secao(m: dict) -> str:
+    return f"IDEC: {m['sec']}" if m["c"] == "IDEC" else f"Destaques {m['sec']}"
+
+
+def _cards_juntos(chave: str, membros: list[dict], url: str, topo_extra: str = ""):
+    """Vista por tema: um card por texto. Clientes com o mesmo título e texto dividem o card, e Editar e
+    Pôr link mudam o texto de todos eles. Se a notícia tiver versões diferentes (edição feita só num
+    cliente, ou rodada de antes de 03/12/2026), cada versão tem o seu card, com os clientes dela."""
+    versoes: dict[tuple[str, str], list[dict]] = {}
+    for m in membros:
+        versoes.setdefault(_atual(m), []).append(m)
+    varias = len(versoes) > 1
+    for n_v, ((tit, txt), ms) in enumerate(versoes.items()):
+        m0, resto = ms[0], ms[1:]
+        on = any(SS.get(f"{m['base']}_on", m["on"]) for m in ms)
+        chips = "".join(chip(ss.CLIENTES[m["c"]]["titulo"], "org") for m in ms) if varias else ""
+        chips += "".join(chip(r) for r in dict.fromkeys(_rotulo_secao(m) for m in ms))
+        docs = " · ".join(_a(d["url"], d["nome"]) for d in m0["docs"])
+        marca = _ultima_mudanca(m0["base"]) or m0["nota"]
+        nomes = ", ".join(ss.CLIENTES[m["c"]]["titulo"] for m in ms)
+        with st.container(key=f"it_g{chave}_{n_v}"):
+            col1, col2 = st.columns([0.85, 0.15], vertical_alignment="top")
+            with col2, st.container(horizontal=True, horizontal_alignment="right", key=f"ac_g{chave}_{n_v}"):
+                with st.popover("Editar", icon=":material/edit:"):
+                    st.caption(f"Vale para: {nomes}.")
+                    _campo(st.text_input, "Título", f"{m0['base']}_t", m0["tit"],
+                           outras=[f"{m['base']}_t" for m in resto])
+                    _campo(st.text_area, "Texto", f"{m0['base']}_x", m0["txt"], height=150,
+                           outras=[f"{m['base']}_x" for m in resto])
+                    _campo_link(f"{m0['base']}_x", m0["txt"], outras=tuple(f"{m['base']}_x" for m in resto))
+                    if varias:
+                        outros = [m for m in membros if m not in ms]
+                        novos = {f"{m['base']}_{suf}": v for m in outros for suf, v in (("t", tit), ("x", txt))}
+                        st.button("Usar este texto em todos os clientes desta notícia", key=f"ig_{chave}_{n_v}",
+                                  icon=":material/done_all:", on_click=_gravar_iguais,
+                                  args=(novos, len(outros), f"Texto igualado em {len(membros)} clientes."))
+            with col1:
+                st.markdown(f'<div class="{"" if on else "sx-fora"}">'
+                            + (f'<div class="sx-top">{topo_extra}{chips}</div>' if (chips or topo_extra) else "")
+                            + f'<p class="sx-h">{_a(url, ss.sem_links(tit).rstrip(".") + ".")}</p>'
+                            f'<p class="sx-txt">{_com_links(txt)}</p>'
+                            + (f'<p class="sx-meta">Documentos citados: {docs}</p>' if docs else "")
+                            + (f'<p class="sx-quem">{esc(marca)}</p>' if marca else "") + "</div>",
+                            unsafe_allow_html=True)
+
+
+def _juntar_versoes(grupos: list[list[dict]]):
+    """Botão da rodada gerada antes de 03/12/2026: em cada notícia, a versão central vale para todos."""
+    novos = {}
+    for membros in grupos:
+        textos = [_atual(m) for m in membros]
+        t, x = textos[ss._versao_central([a + " " + b for a, b in textos])]
+        for m in membros:
+            if _atual(m) != (t, x):
+                novos[f"{m['base']}_t"], novos[f"{m['base']}_x"] = t, x
+    if novos:
+        _gravar_iguais(novos, len(grupos), aviso=f"Um texto só em {plural(len(grupos), 'notícia', 'notícias')}.")
+
+
 def _pills_clientes(chave: str, itens: list[tuple[str, str, bool]]):
     """Callback dos botões de cliente da vista por tema: liga ou desliga o(s) bullet(s) daquele
     cliente, com a mesma gravação na revisão que a chave do próprio bullet."""
@@ -1264,6 +1352,39 @@ def _gerar_para(alvo: list[dict], clientes: list[str]):
         return
     U = ss.normalizar_url
     ja = {c: {U(b.get("url", "")) for b in bullets.get(c, [])} for c in clientes}
+    quem = comp.quem_curto(_quem()) or "Alguém"
+    quando = comp.hora_curta(comp.agora())
+    # notícia que outro cliente já tem: vai o mesmo texto (com as edições da equipe), sem chamar o modelo
+    n_copia = 0
+    for n in alvo:
+        u = U(n["url"])
+        fonte = next(((c2, i2, b2) for c2 in bullets for i2, b2 in enumerate(bullets[c2]) if U(b2.get("url", "")) == u), None)
+        if not fonte:
+            continue
+        c2, i2, b2 = fonte
+        tit, txt = SS.get(f"sb_{c2}_{i2}_t", b2["titulo"]), SS.get(f"sb_{c2}_{i2}_x", b2["texto"])
+        sec_comum = next((b3["secao"] for c3 in bullets if c3 != "IDEC" for b3 in bullets[c3] if U(b3.get("url", "")) == u), "Executivo")
+        for c in clientes:
+            if u in ja[c]:
+                continue
+            if c == "IDEC":
+                sec = (ss.AREA_CONJUNTURA_IDEC if ss.e_conjuntura(n.get("secao", ""))
+                       else ss.secao_da_audiencia({"titulo": tit, "texto": txt}, "IDEC"))
+            else:
+                sec = sec_comum
+            bullets.setdefault(c, []).append({**b2, "secao": sec, "titulo": tit, "texto": txt,
+                                              "adicionado": f"{quem} levou para o cliente · {quando}"})
+            ja[c].add(u)
+            n_copia += 1
+    alvo = [n for n in alvo if any(U(n["url"]) not in ja[c] for c in clientes)]
+    if not alvo:
+        SS["sint_bullets"] = bullets
+        for k in ("sint_arquivos", "sint_emails"):
+            SS.pop(k, None)
+        if n_copia and SS.get("sint_versao"):
+            _gravar(INI, {"bullets": bullets})
+        SS["_toast"] = f"{plural(n_copia, 'bullet levado', 'bullets levados')} com o texto que já existia."
+        st.rerun()
     with st.spinner(f"Lendo {plural(len(alvo), 'notícia', 'notícias')} de novo..."):
         lidas = [n for n in ss.baixar_todas(alvo) if n.get("texto")]
     if not lidas:
@@ -1281,9 +1402,8 @@ def _gerar_para(alvo: list[dict], clientes: list[str]):
         except Exception as e:  # noqa: BLE001
             return c, [], f"{type(e).__name__}: {e}"[:200]
 
-    quem = comp.quem_curto(_quem()) or "Alguém"
-    quando = comp.hora_curta(comp.agora())
-    n_add, falhas = 0, []
+    n_add, falhas = n_copia, []
+    urls_novas = set()
     with st.spinner(f"Gerando para {', '.join(ss.CLIENTES[c]['titulo'] for c in clientes)}..."), ThreadPoolExecutor(5) as ex:
         for c, bl, err in ex.map(_um, clientes):
             extras = []
@@ -1291,11 +1411,13 @@ def _gerar_para(alvo: list[dict], clientes: list[str]):
                 if U(b.get("url", "")) in ja[c]:
                     continue
                 ja[c].add(U(b.get("url", "")))
+                urls_novas.add(U(b.get("url", "")))
                 extras.append({**b, "adicionado": f"{quem} gerou para o cliente · {quando}"})
             bullets.setdefault(c, []).extend(extras)
             n_add += len(extras)
             if err:
                 falhas.append(f"{ss.CLIENTES[c]['titulo']} ({err})")
+    ss.unificar_por_noticia(bullets, urls_novas)  # gerada para vários clientes de uma vez: um texto só
     SS["sint_bullets"] = bullets
     for k in ("sint_arquivos", "sint_emails"):
         SS.pop(k, None)
@@ -1339,10 +1461,16 @@ def _grupo(chave: str, cabeca_html: str, itens: list[tuple[str, str, bool]], ren
             st.markdown(f'<p class="sx-semcli">{esc(" · ".join(meta))}</p>', unsafe_allow_html=True)
         if gerar:
             _popover_gerar(chave, "Gerar bullet para...", gerar[0], gerar[1],
-                           "O modelo escreve o bullet desta notícia para os clientes escolhidos, sem o filtro de tema. "
-                           "Leva alguns segundos e a equipe vê o bullet novo.")
+                           "Se algum cliente já tem esta notícia, o escolhido recebe o mesmo texto. Se nenhum tem, "
+                           "o modelo escreve o bullet, sem o filtro de tema, e leva alguns segundos.")
     render()
 
+
+# Na vista por tema só o primeiro cliente de cada card desenha os campos e nenhuma chave de bullet é
+# desenhada; o Streamlit apaga o valor de widget que some da tela, e o texto ou a chave dos outros
+# clientes voltaria ao original. Regravar o valor pela sessão o desliga do widget e ele fica.
+for _k in [k for k in SS.keys() if str(k).startswith(("sb_", "au_")) and str(k).endswith(("_t", "_x", "_on", "_s"))]:
+    SS[_k] = SS[_k]
 
 VISAO = st.segmented_control("Organizar os bullets", ["Por tema", "Por cliente"], default="Por tema",
                              key="sx_visao", label_visibility="collapsed") or "Por tema"
@@ -1351,8 +1479,8 @@ POR_TEMA = VISAO == "Por tema"
 if POR_TEMA:
     st.markdown('<p class="eg-explica">Na ordem da Divisão semanal. Em cada notícia, os botões mostram os clientes '
                 'que receberam bullet dela: desmarcar tira o bullet daquele cliente do Word e do email. '
-                'Para levar a notícia a quem ficou sem, use Gerar bullet para... (o modelo escreve o texto para o cliente) '
-                'ou Editar e Copiar para outro cliente (leva o texto igual).</p>',
+                'Cada notícia tem um texto só, para todos os clientes marcados; Editar muda o texto de todos. '
+                'Para levar a notícia a quem ficou sem, use Gerar bullet para... na notícia ou Gerar o tema para... no tema.</p>',
                 unsafe_allow_html=True)
 
     def _u(url: str) -> str:
@@ -1367,6 +1495,17 @@ if POR_TEMA:
         for i, b in enumerate(bullets[c]):
             u = _u(b.get("url"))
             (por_url.setdefault(u, []) if u in vistas else soltos).append((c, i, b))
+
+    com_versoes = [ms for ms in ([_membro_bullet(c, i, b) for c, i, b in its] for its in por_url.values())
+                   if len({_atual(m) for m in ms}) > 1]
+    if com_versoes:
+        with st.container(horizontal=True, vertical_alignment="center", key="sx_juntar"):
+            st.markdown(f'<p class="eg-explica" style="margin:0">{esc(plural(len(com_versoes), "notícia tem", "notícias têm"))} '
+                        'um texto diferente para cada cliente (rodada gerada antes de 03/12 ou edição feita num cliente só).</p>',
+                        unsafe_allow_html=True)
+            st.button("Usar um texto só por notícia", icon=":material/merge:", on_click=_juntar_versoes,
+                      args=(com_versoes,), help="Em cada notícia, a versão mais parecida com as outras passa a valer para "
+                      "todos os clientes. As edições ficam gravadas para a equipe como qualquer edição.")
 
     for sec in dict.fromkeys(n.get("secao", "") for n in vistas.values()):
         nots_sec = [n for n in vistas.values() if n.get("secao", "") == sec]
@@ -1390,7 +1529,9 @@ if POR_TEMA:
                         else "Nenhum cliente recebeu bullet desta notícia")
             _grupo(comp.chave_de(u)[:12], f'<p class="sx-not">{_a(n["url"], tit_n)}</p>',
                    [(c, f"sb_{c}_{i}_on", True) for c, i, _ in itens_b],
-                   lambda itens_b=itens_b: [_card_bullet(c, i, b, True) for c, i, b in itens_b], sem, nota,
+                   lambda itens_b=itens_b, u=u, n=n: _cards_juntos(comp.chave_de(u)[:12],
+                                                                   [_membro_bullet(c, i, b) for c, i, b in itens_b], n["url"]),
+                   sem, nota,
                    gerar=None if n.get("erro") else ([n], faltam))
 
     auds_todas = [(c, ka, a) for c in abas for ka, a in _auds_de(c)]
@@ -1403,7 +1544,11 @@ if POR_TEMA:
         for (t_a, u_a), its in grupos_a.items():
             _grupo("au" + comp.chave_de(t_a + u_a)[:12], f'<p class="sx-not">{_a(u_a, t_a)}</p>',
                    [(c, f"{ka}_on", _aud_padrao(a)) for c, ka, a in its],
-                   lambda its=its: [_card_aud(c, ka, a, True) for c, ka, a in its], [])
+                   lambda its=its, t_a=t_a, u_a=u_a: _cards_juntos(
+                       "au" + comp.chave_de(t_a + u_a)[:12], [_membro_aud(c, ka, a) for c, ka, a in its], u_a,
+                       chip("Audiência pública")
+                       + (chip("marcada com ? na Divisão", "duvida") if any(a["duvida"] for _, _, a in its) else "")),
+                   [])
 
     if soltos:
         secao("Fora da Divisão", plural(len(soltos), "bullet", "bullets"), COR["dest"],
