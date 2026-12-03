@@ -125,6 +125,14 @@ p.sx-and { font-size: 13px !important; line-height: 1.55 !important; color: #111
 p.sx-meta { font-size: 12px !important; color: #6A6A66 !important; margin: 7px 0 0 !important; line-height: 1.5 !important; }
 p.sx-meta a, p.sx-txt a, p.sx-ementa a { color: #962E4D !important; }
 p.sx-quem { font-size: 11.5px !important; color: #8A6A2E !important; margin: 7px 0 0 !important; line-height: 1.4 !important; }
+div[class*="st-key-nt_"] { margin: 20px 0 8px; gap: .45rem; }
+div[class*="st-key-nt_"] [data-testid="stMarkdownContainer"], div[class*="st-key-nt_"] [data-testid="stMarkdown"] { margin-bottom: 0 !important; }
+div[class*="st-key-nt_"] [data-testid="stButtonGroup"] button { min-height: 26px !important; padding: 2px 12px !important; }
+div[class*="st-key-nt_"] [data-testid="stButtonGroup"] button p { font-size: 12px !important; }
+p.sx-not { font-size: 13.5px !important; font-weight: 600; color: #192D4E !important; margin: 0 !important; line-height: 1.4 !important; }
+p.sx-not a { color: #192D4E !important; }
+p.sx-semcli { font-size: 12px !important; color: #6A6A66 !important; margin: 0 !important; }
+.st-key-sx_visao { margin: 10px 0 4px; }
 .st-key-sx_vigia { background: #FFF8E8; border: 1px solid #EAD9B0; border-radius: 8px; padding: 6px 12px; margin: 6px 0; }
 
 /* expansores (notícias por seção, XLS do Inteligov) */
@@ -745,7 +753,7 @@ if falhas:
             st.markdown(f"- {n['url']} ({n['erro']})")
 
 # ========= 2. BULLETS =========
-secao("2. Bullets por cliente", cor="#962E4D", info="Uma chamada ao Gemini por cliente, só com os temas dele na matriz. "
+secao("2. Bullets", cor="#962E4D", info="Uma chamada ao Gemini por cliente, só com os temas dele na matriz. "
       "O texto segue o padrão da equipe: título com o fato no presente e um parágrafo de 3 a 4 linhas. Revise, edite ou desligue o que não servir.")
 st.markdown('<p class="eg-explica">Escolha os clientes desta rodada.</p>', unsafe_allow_html=True)
 escolhidos = st.pills("Clientes", CLIS, default=CLIS, selection_mode="multi", label_visibility="collapsed",
@@ -1157,6 +1165,183 @@ def _acrescentar_bullet(dest: str, b: dict, aviso: str):
 
 
 nots_validas = [n for n in noticias if not ss.secao_de_clipping(n.get("secao", ""))]
+
+
+def _card_bullet(c: str, i: int, b: dict, com_cliente: bool = False):
+    """Bloco do bullet; na vista por tema o topo mostra o cliente e a seção do Word dele."""
+    tit = SS.get(f"sb_{c}_{i}_t", b["titulo"])
+    txt = SS.get(f"sb_{c}_{i}_x", b["texto"])
+    docs = " · ".join(_a(d["url"], d["nome"]) for d in b.get("documentos", []))
+
+    def _editar(c=c, i=i, b=b):
+        _campo(st.text_input, "Título", f"sb_{c}_{i}_t", b["titulo"])
+        _campo(st.text_area, "Texto", f"sb_{c}_{i}_x", b["texto"], height=150)
+        _campo_link(f"sb_{c}_{i}_x", b["texto"])
+        alvos = [(c2, j) for c2 in CLIS if c2 != c
+                 for j, b2 in enumerate(bullets.get(c2, [])) if b.get("url") and b2.get("url") == b["url"]]
+        if alvos:
+            nomes = ", ".join(dict.fromkeys(ss.CLIENTES[c2]["titulo"] for c2, _ in alvos))
+            st.button(f"Aplicar a todos com esta notícia ({len(alvos)})", key=f"ap_{c}_{i}",
+                      icon=":material/done_all:", on_click=_aplicar_a_todos, args=(c, i, b, alvos),
+                      help=f"Troca título e texto do bullet da mesma notícia em: {nomes}.")
+        destinos = [x for x in CLIS if x != c]
+        if destinos:
+            st.divider()
+            dest = st.selectbox("Copiar para outro cliente", destinos,
+                                format_func=lambda x: ss.CLIENTES[x]["titulo"],
+                                key=f"cp_{c}_{i}_dst")
+            sec_dest = st.selectbox("Seção no destino", ss.secoes_do_cliente(dest),
+                                    key=f"cp_{c}_{i}_sec_{dest}")
+            if st.button("Copiar bullet", key=f"cp_{c}_{i}_go", icon=":material/content_copy:"):
+                quem = comp.quem_curto(_quem()) or "Alguém"
+                novo = {
+                    "url": b.get("url", ""),
+                    "secao": sec_dest,
+                    "tema": b.get("tema", ""),
+                    "titulo": SS.get(f"sb_{c}_{i}_t", b["titulo"]).strip(),
+                    "texto": SS.get(f"sb_{c}_{i}_x", b["texto"]).strip(),
+                    "documentos": list(b.get("documentos") or []),
+                    "fonte_titulo": b.get("fonte_titulo", ""),
+                    "adicionado": f"{quem} copiou de {ss.CLIENTES[c]['titulo']} · {comp.hora_curta(comp.agora())}",
+                }
+                _acrescentar_bullet(dest, novo, f"Bullet copiado para {ss.CLIENTES[dest]['titulo']}.")
+
+    if com_cliente:
+        topo = chip(ss.CLIENTES[c]["titulo"], "org") + chip(b["secao"] if c == "IDEC" else f"Destaques {b['secao']}")
+    else:
+        topo = chip(b.get("tema")) if b.get("tema") else ""
+    _item(f"sb_{c}_{i}_on",
+          (f'<div class="sx-top">{topo}</div>' if topo else "")
+          + f'<p class="sx-h">{_a(b["url"], ss.sem_links(tit).rstrip(".") + ".")}</p>'
+          f'<p class="sx-txt">{_com_links(txt)}</p>'
+          + (f'<p class="sx-meta">Documentos citados: {docs}</p>' if docs else ""),
+          editar=_editar, nota=b.get("adicionado", ""))
+
+
+def _card_aud(c: str, ka: str, a: dict, com_cliente: bool = False):
+    tit, txt = SS.get(f"{ka}_t", a["titulo"]), SS.get(f"{ka}_x", a["texto"])
+
+    def _editar_aud(c=c, ka=ka, a=a):
+        _campo(st.text_input, "Título", f"{ka}_t", a["titulo"])
+        _campo(st.text_area, "Texto", f"{ka}_x", a["texto"], height=110)
+        _campo_link(f"{ka}_x", a["texto"])
+        opcoes = ss.secoes_do_cliente(c)
+        st.selectbox("Seção", opcoes, index=opcoes.index(a["secao"]), key=f"{ka}_s", on_change=_mudou,
+                     args=(f"{ka}_s", INI, SS.get("sint_versao")))
+        alvos = [(c2, k2) for c2 in abas if c2 != c for k2, a2 in _auds_de(c2)
+                 if (a2["titulo"], a2["url"]) == (a["titulo"], a["url"])]
+        if alvos:
+            nomes = ", ".join(ss.CLIENTES[c2]["titulo"] for c2, _ in alvos)
+            st.button(f"Aplicar a todos com esta audiência ({len(alvos)})", key=f"ap_{ka}",
+                      icon=":material/done_all:", on_click=_aplicar_audiencia, args=(ka, a, alvos),
+                      help=f"Troca título e texto da mesma audiência em: {nomes}.")
+
+    cli = (chip(ss.CLIENTES[c]["titulo"], "org") + chip(a["secao"] if c == "IDEC" else f"Destaques {a['secao']}")
+           if com_cliente else chip("Audiência pública"))
+    _item(f"{ka}_on",
+          f'<div class="sx-top">{chip("marcada com ? na Divisão", "duvida") if a["duvida"] else ""}'
+          f'{chip("sem link do relatório", "duvida") if not a["url"] else ""}{cli}</div>'
+          f'<p class="sx-h">{_a(a["url"], ss.sem_links(tit).rstrip(".") + ".")}</p>'
+          f'<p class="sx-txt">{_com_links(txt)}</p>', valor=_aud_padrao(a), editar=_editar_aud)
+
+
+def _pills_clientes(chave: str, itens: list[tuple[str, str, bool]]):
+    """Callback dos botões de cliente da vista por tema: liga ou desliga o(s) bullet(s) daquele
+    cliente, com a mesma gravação na revisão que a chave do próprio bullet."""
+    marcados = set(SS.get(chave) or [])
+    for c, k, padrao in itens:
+        novo = c in marcados
+        if bool(SS.get(k, padrao)) != novo:
+            SS[k] = novo
+            _mudou(k, INI, SS.get("sint_versao"))
+
+
+def _grupo(chave: str, cabeca_html: str, itens: list[tuple[str, str, bool]], render, sem: list[str], nota: str = ""):
+    """Notícia (ou audiência) da Divisão: título, botões dos clientes que têm bullet dela (ligado =
+    vai para o Word), quem ficou sem e, embaixo, o bullet de cada cliente."""
+    with st.container(key=f"nt_{chave}"):
+        st.markdown(cabeca_html, unsafe_allow_html=True)
+        if itens:
+            clis = list(dict.fromkeys(c for c, _, _ in itens))
+            # estado dos botões vem sempre das chaves dos bullets (que a equipe também muda)
+            SS[f"tm_{chave}"] = [c for c in clis if any(SS.get(k, p) for c2, k, p in itens if c2 == c)]
+            st.pills("Clientes", clis, selection_mode="multi", key=f"tm_{chave}",
+                     format_func=lambda c: ss.CLIENTES[c]["titulo"], label_visibility="collapsed",
+                     on_change=_pills_clientes, args=(f"tm_{chave}", itens))
+        meta = []
+        if sem:
+            meta.append("Sem bullet: " + ", ".join(ss.CLIENTES[c]["titulo"] for c in sem))
+        if nota:
+            meta.append(nota)
+        if meta:
+            st.markdown(f'<p class="sx-semcli">{esc(" · ".join(meta))}</p>', unsafe_allow_html=True)
+    render()
+
+
+VISAO = st.segmented_control("Organizar os bullets", ["Por tema", "Por cliente"], default="Por tema",
+                             key="sx_visao", label_visibility="collapsed") or "Por tema"
+POR_TEMA = VISAO == "Por tema"
+
+if POR_TEMA:
+    st.markdown('<p class="eg-explica">Na ordem da Divisão semanal. Em cada notícia, os botões mostram os clientes '
+                'que receberam bullet dela: desmarcar tira o bullet daquele cliente do Word e do email. '
+                'Para levar a notícia a quem ficou sem, use Editar e Copiar para outro cliente.</p>',
+                unsafe_allow_html=True)
+
+    def _u(url: str) -> str:
+        return ss.normalizar_url(url or "")
+
+    por_url, vistas = {}, {}
+    for n in nots_validas:
+        if _u(n["url"]):
+            vistas.setdefault(_u(n["url"]), n)
+    soltos = []
+    for c in abas:
+        for i, b in enumerate(bullets[c]):
+            u = _u(b.get("url"))
+            (por_url.setdefault(u, []) if u in vistas else soltos).append((c, i, b))
+
+    for sec in dict.fromkeys(n.get("secao", "") for n in vistas.values()):
+        nots_sec = [n for n in vistas.values() if n.get("secao", "") == sec]
+        n_bul = sum(len(por_url.get(_u(n["url"]), [])) for n in nots_sec)
+        secao(sec or "Sem tema", f'{plural(len(nots_sec), "notícia", "notícias")} · {plural(n_bul, "bullet", "bullets")}',
+              COR["dest"], "Notícias deste tema na Divisão e o bullet de cada cliente.", menor=True)
+        for n in nots_sec:
+            u = _u(n["url"])
+            itens_b = por_url.get(u, [])
+            tit_n = n.get("titulo") or n.get("fonte_titulo") or n["url"]
+            sem = [c for c in abas if c not in {c2 for c2, _, _ in itens_b}]
+            nota = ""
+            if not itens_b:
+                sem = []
+                nota = ("Notícia não lida, ficou sem bullet" if n.get("erro")
+                        else "Nenhum cliente recebeu bullet desta notícia")
+            _grupo(comp.chave_de(u)[:12], f'<p class="sx-not">{_a(n["url"], tit_n)}</p>',
+                   [(c, f"sb_{c}_{i}_on", True) for c, i, _ in itens_b],
+                   lambda itens_b=itens_b: [_card_bullet(c, i, b, True) for c, i, b in itens_b], sem, nota)
+
+    auds_todas = [(c, ka, a) for c in abas for ka, a in _auds_de(c)]
+    if auds_todas:
+        grupos_a = {}
+        for c, ka, a in auds_todas:
+            grupos_a.setdefault((a["titulo"], a["url"]), []).append((c, ka, a))
+        secao("Audiências públicas", plural(len(grupos_a), "audiência", "audiências"), COR["dest"],
+              "Relatórios de audiências públicas da Divisão, com os clientes marcados nela.", menor=True)
+        for (t_a, u_a), its in grupos_a.items():
+            _grupo("au" + comp.chave_de(t_a + u_a)[:12], f'<p class="sx-not">{_a(u_a, t_a)}</p>',
+                   [(c, f"{ka}_on", _aud_padrao(a)) for c, ka, a in its],
+                   lambda its=its: [_card_aud(c, ka, a, True) for c, ka, a in its], [])
+
+    if soltos:
+        secao("Fora da Divisão", plural(len(soltos), "bullet", "bullets"), COR["dest"],
+              "Bullets adicionados à mão ou com link que não está na Divisão.", menor=True)
+        for c, i, b in soltos:
+            _card_bullet(c, i, b, True)
+    if not por_url and not soltos and not auds_todas:
+        vazio("Nenhuma notícia da semana tem relação direta com os temas dos clientes.")
+    st.markdown('<p class="eg-explica" style="margin-top:22px">Por cliente: clipping, bullet adicionado à mão, '
+                'novas proposições, movimentações e DOU.</p>', unsafe_allow_html=True)
+
 tabs = st.tabs([f"{ss.CLIENTES[c]['titulo']} · {len(bullets[c]) + len(_auds_de(c))}" for c in abas])
 for c, tab in zip(abas, tabs):
     with tab:
@@ -1179,86 +1364,29 @@ for c, tab in zip(abas, tabs):
                 _item(f"sc_{c}_{i}", f'<p class="sx-h">{_a(cl["url"], cl["titulo"])}</p>'
                                      f'<p class="sx-txt">{esc(cl["lide"])}</p>')
 
-        for sec in ss.secoes_do_cliente(c):
-            doses = [(i, b) for i, b in enumerate(bullets[c]) if b["secao"] == sec]
-            auds_sec = [(k, a) for k, a in auds if a["secao"] == sec]
-            if not doses and not auds_sec:
-                continue
-            secao(sec if c == "IDEC" else f"Destaques {sec}", plural(len(doses) + len(auds_sec), "bullet", "bullets"),
-                  COR["dest"],
-                  "Gerados só com as notícias da Divisão e os temas do cliente; no fim, os relatórios de audiências "
-                  "públicas marcados para o cliente na Divisão. Editar muda título e texto; "
-                  "a chave tira o bullet do Word e do email.", menor=True)
-            for i, b in doses:
-                tit = SS.get(f"sb_{c}_{i}_t", b["titulo"])
-                txt = SS.get(f"sb_{c}_{i}_x", b["texto"])
-                docs = " · ".join(_a(d["url"], d["nome"]) for d in b.get("documentos", []))
-
-                def _editar(c=c, i=i, b=b):
-                    _campo(st.text_input, "Título", f"sb_{c}_{i}_t", b["titulo"])
-                    _campo(st.text_area, "Texto", f"sb_{c}_{i}_x", b["texto"], height=150)
-                    _campo_link(f"sb_{c}_{i}_x", b["texto"])
-                    alvos = [(c2, j) for c2 in CLIS if c2 != c
-                             for j, b2 in enumerate(bullets.get(c2, [])) if b.get("url") and b2.get("url") == b["url"]]
-                    if alvos:
-                        nomes = ", ".join(dict.fromkeys(ss.CLIENTES[c2]["titulo"] for c2, _ in alvos))
-                        st.button(f"Aplicar a todos com esta notícia ({len(alvos)})", key=f"ap_{c}_{i}",
-                                  icon=":material/done_all:", on_click=_aplicar_a_todos, args=(c, i, b, alvos),
-                                  help=f"Troca título e texto do bullet da mesma notícia em: {nomes}.")
-                    destinos = [x for x in CLIS if x != c]
-                    if destinos:
-                        st.divider()
-                        dest = st.selectbox("Copiar para outro cliente", destinos,
-                                            format_func=lambda x: ss.CLIENTES[x]["titulo"],
-                                            key=f"cp_{c}_{i}_dst")
-                        sec_dest = st.selectbox("Seção no destino", ss.secoes_do_cliente(dest),
-                                                key=f"cp_{c}_{i}_sec_{dest}")
-                        if st.button("Copiar bullet", key=f"cp_{c}_{i}_go", icon=":material/content_copy:"):
-                            quem = comp.quem_curto(_quem()) or "Alguém"
-                            novo = {
-                                "url": b.get("url", ""),
-                                "secao": sec_dest,
-                                "tema": b.get("tema", ""),
-                                "titulo": SS.get(f"sb_{c}_{i}_t", b["titulo"]).strip(),
-                                "texto": SS.get(f"sb_{c}_{i}_x", b["texto"]).strip(),
-                                "documentos": list(b.get("documentos") or []),
-                                "fonte_titulo": b.get("fonte_titulo", ""),
-                                "adicionado": f"{quem} copiou de {ss.CLIENTES[c]['titulo']} · {comp.hora_curta(comp.agora())}",
-                            }
-                            _acrescentar_bullet(dest, novo, f"Bullet copiado para {ss.CLIENTES[dest]['titulo']}.")
-
-                _item(f"sb_{c}_{i}_on",
-                      (f'<div class="sx-top">{chip(b.get("tema"))}</div>' if b.get("tema") else "")
-                      + f'<p class="sx-h">{_a(b["url"], ss.sem_links(tit).rstrip(".") + ".")}</p>'
-                      f'<p class="sx-txt">{_com_links(txt)}</p>'
-                      + (f'<p class="sx-meta">Documentos citados: {docs}</p>' if docs else ""),
-                      editar=_editar, nota=b.get("adicionado", ""))
-            for ka, a in auds_sec:
-                tit, txt = SS.get(f"{ka}_t", a["titulo"]), SS.get(f"{ka}_x", a["texto"])
-
-                def _editar_aud(c=c, ka=ka, a=a):
-                    _campo(st.text_input, "Título", f"{ka}_t", a["titulo"])
-                    _campo(st.text_area, "Texto", f"{ka}_x", a["texto"], height=110)
-                    _campo_link(f"{ka}_x", a["texto"])
-                    opcoes = ss.secoes_do_cliente(c)
-                    st.selectbox("Seção", opcoes, index=opcoes.index(a["secao"]), key=f"{ka}_s", on_change=_mudou,
-                                 args=(f"{ka}_s", INI, SS.get("sint_versao")))
-                    alvos = [(c2, k2) for c2 in abas if c2 != c for k2, a2 in _auds_de(c2)
-                             if (a2["titulo"], a2["url"]) == (a["titulo"], a["url"])]
-                    if alvos:
-                        nomes = ", ".join(ss.CLIENTES[c2]["titulo"] for c2, _ in alvos)
-                        st.button(f"Aplicar a todos com esta audiência ({len(alvos)})", key=f"ap_{ka}",
-                                  icon=":material/done_all:", on_click=_aplicar_audiencia, args=(ka, a, alvos),
-                                  help=f"Troca título e texto da mesma audiência em: {nomes}.")
-
-                _item(f"{ka}_on",
-                      f'<div class="sx-top">{chip("marcada com ? na Divisão", "duvida") if a["duvida"] else ""}'
-                      f'{chip("sem link do relatório", "duvida") if not a["url"] else ""}{chip("Audiência pública")}</div>'
-                      f'<p class="sx-h">{_a(a["url"], ss.sem_links(tit).rstrip(".") + ".")}</p>'
-                      f'<p class="sx-txt">{_com_links(txt)}</p>', valor=_aud_padrao(a), editar=_editar_aud)
-        if not bullets[c] and not clipping.get(c) and not auds:
-            secao("Destaques", "", COR["dest"], menor=True)
-            vazio("Nenhuma notícia da semana tem relação direta com os temas do cliente.")
+        if POR_TEMA:
+            n_dest = len(bullets[c]) + len(auds)
+            secao("Destaques", plural(n_dest, "bullet", "bullets") if n_dest else "", COR["dest"], menor=True)
+            st.markdown('<p class="eg-explica">Os bullets do cliente estão acima, por tema. '
+                        'Para vê-los aqui, escolha Por cliente no topo da seção.</p>', unsafe_allow_html=True)
+        else:
+            for sec in ss.secoes_do_cliente(c):
+                doses = [(i, b) for i, b in enumerate(bullets[c]) if b["secao"] == sec]
+                auds_sec = [(k, a) for k, a in auds if a["secao"] == sec]
+                if not doses and not auds_sec:
+                    continue
+                secao(sec if c == "IDEC" else f"Destaques {sec}", plural(len(doses) + len(auds_sec), "bullet", "bullets"),
+                      COR["dest"],
+                      "Gerados só com as notícias da Divisão e os temas do cliente; no fim, os relatórios de audiências "
+                      "públicas marcados para o cliente na Divisão. Editar muda título e texto; "
+                      "a chave tira o bullet do Word e do email.", menor=True)
+                for i, b in doses:
+                    _card_bullet(c, i, b)
+                for ka, a in auds_sec:
+                    _card_aud(c, ka, a)
+            if not bullets[c] and not clipping.get(c) and not auds:
+                secao("Destaques", "", COR["dest"], menor=True)
+                vazio("Nenhuma notícia da semana tem relação direta com os temas do cliente.")
         with st.popover("Adicionar bullet", icon=":material/add:", key=f"nb_{c}_pop"):
             escolhida = st.selectbox(
                 "Notícia da Divisão (opcional)", [None] + nots_validas,
