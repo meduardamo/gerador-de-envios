@@ -122,8 +122,10 @@ CLIENTES = {
 }
 
 # IDEC não usa Executivo/Legislativo: o corpo vai por área (síntese de 26 a 30/10/2026)
+# Conjuntura Política no fim: desde 03/12/2026 a seção CÂMARA/SENADO/EXECUTIVO/JUDICIÁRIO da Divisão vai para
+# todos os clientes, o IDEC inclusive (Mayara); fica por último para não virar a área padrão de bullet sem área
 AREAS_IDEC = ["Defesa do Consumidor", "Alimentação Adequada e Saudável", "Energia e Sustentabilidade",
-              "Saúde", "Telecomunicações e Direitos Digitais", "Consumo Sustentável"]
+              "Saúde", "Telecomunicações e Direitos Digitais", "Consumo Sustentável", "Conjuntura Política"]
 SECOES_PADRAO = ["Executivo", "Legislativo"]
 
 # como a coluna Cliente da tabela de proposições escreve cada um
@@ -1319,6 +1321,14 @@ PRIORIDADE (quando houver muitas): 1. mudanças legislativas e regulatórias; 2.
 """.strip()
 
 
+# Botão "Gerar bullet para..." da página: a equipe já escolheu o cliente da notícia
+REGRA_FORCAR = """
+INCLUSÃO DEFINIDA PELA EQUIPE:
+- A equipe decidiu que cada notícia abaixo entra na síntese deste cliente. Escreva um bullet para CADA notícia, mesmo que a relação com os temas não seja direta; as regras de SELEÇÃO não se aplicam aqui.
+- Todas as demais regras valem (formato, fidelidade, redação). No campo 'tema', use o tema da lista mais próximo ou 'Conjuntura Política'.
+"""
+
+
 _DIAS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
 
 
@@ -1328,22 +1338,24 @@ def _semana_no_prompt(ini: dt.date) -> str:
     return "\n".join(f"- {d:%d/%m/%Y}: {_DIAS[d.weekday()]} ({'1º' if d.day == 1 else d.day})" for d in dias)
 
 
-def montar_prompt(cliente: str, noticias: list[dict], ini: dt.date) -> str:
+def montar_prompt(cliente: str, noticias: list[dict], ini: dt.date, forcar: bool = False) -> str:
     temas = "\n".join(f"- {t}" for t in temas_do_cliente(cliente))
     secoes = secoes_do_cliente(cliente)
     if cliente == "IDEC":
         regra_secao = ("Classifique cada bullet em UMA destas áreas do IDEC: " + "; ".join(secoes) + ".")
         regra_conjuntura = (
-            "CONJUNTURA POLÍTICA (IDEC):\n"
-            "- Notícias gerais de conjuntura política (ex.: CÂMARA/SENADO/EXECUTIVO/JUDICIÁRIO) "
-            "NÃO devem ser incluídas para o IDEC, a menos que tratem diretamente de uma das áreas temáticas do IDEC listadas acima."
+            "CONJUNTURA POLÍTICA:\n"
+            "- Notícias cuja 'Seção no documento interno' for de conjuntura política geral "
+            "(CÂMARA/SENADO/EXECUTIVO/JUDICIÁRIO ou similar) são de interesse geral e DEVEM ser incluídas para o IDEC, "
+            "mesmo sem relação direta com as áreas do IDEC.\n"
+            "- Classifique essas notícias na área 'Conjuntura Política' e no campo 'tema' use 'Conjuntura Política'."
         )
     else:
         regra_secao = ('Classifique cada bullet em "Executivo" (governo, ministérios, agências, órgãos de controle, '
                        'Judiciário, conselhos, organismos internacionais, eventos) ou "Legislativo" '
                        '(Câmara, Senado, comissões, projetos de lei, parlamentares).')
         regra_conjuntura = (
-            "CONJUNTURA POLÍTICA (TODOS EXCETO IDEC):\n"
+            "CONJUNTURA POLÍTICA:\n"
             "- Notícias cuja 'Seção no documento interno' for de conjuntura política geral "
             "(CÂMARA/SENADO/EXECUTIVO/JUDICIÁRIO ou similar) são de interesse geral e DEVEM ser incluídas para este cliente, "
             "mesmo sem relação direta com os temas específicos de saúde acima.\n"
@@ -1366,7 +1378,7 @@ TEMAS DO CLIENTE (só estes contam):
 SEÇÃO: {regra_secao}
 
 {regra_conjuntura}
-
+{REGRA_FORCAR if forcar else ""}
 Responda SOMENTE com JSON, sem comentários, no formato:
 {{"bullets": [{{"noticia": <número da notícia>, "secao": "<seção>", "tema": "<tema da lista acima ou 'Conjuntura Política'>", "titulo": "...", "texto": "...", "documentos": [{{"nome": "...", "url": "..."}}]}}]}}
 Se nenhuma notícia tiver relação direta, responda {{"bullets": []}}.
@@ -1477,12 +1489,13 @@ def links_das_proposicoes(b: dict, fonte: str, novas: list[dict], cache: dict) -
 
 
 def gerar_bullets(client, modelo: str, cliente: str, noticias: list[dict], ini: dt.date,
-                  novas: list[dict] | None = None, cache_props: dict | None = None) -> list[dict]:
+                  novas: list[dict] | None = None, cache_props: dict | None = None,
+                  forcar: bool = False) -> list[dict]:
     import gemini_config
     validas = [n for n in noticias if n.get("texto") and not secao_de_clipping(n.get("secao", ""))]
     if not validas:
         return []
-    prompt = montar_prompt(cliente, validas, ini)
+    prompt = montar_prompt(cliente, validas, ini, forcar)
     cache_props = {} if cache_props is None else cache_props
     for tentativa in range(2):  # 429/503 do Gemini costumam passar na segunda
         try:

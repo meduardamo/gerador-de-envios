@@ -1256,7 +1256,69 @@ def _pills_clientes(chave: str, itens: list[tuple[str, str, bool]]):
             _mudou(k, INI, SS.get("sint_versao"))
 
 
-def _grupo(chave: str, cabeca_html: str, itens: list[tuple[str, str, bool]], render, sem: list[str], nota: str = ""):
+def _gerar_para(alvo: list[dict], clientes: list[str]):
+    """Botão Gerar bullet para...: a equipe escolhe o cliente e o modelo escreve o bullet das notícias que ele
+    ainda não tem, sem o filtro de tema do prompt (ss.REGRA_FORCAR). Uma chamada por cliente."""
+    if not GEMINI_API_KEY:
+        st.error("Faltou a GEMINI_API_KEY nos Secrets.")
+        return
+    U = ss.normalizar_url
+    ja = {c: {U(b.get("url", "")) for b in bullets.get(c, [])} for c in clientes}
+    with st.spinner(f"Lendo {plural(len(alvo), 'notícia', 'notícias')} de novo..."):
+        lidas = [n for n in ss.baixar_todas(alvo) if n.get("texto")]
+    if not lidas:
+        st.warning("Não consegui ler a notícia de novo. Use Adicionar bullet na aba do cliente.")
+        return
+    client = genai.Client(api_key=GEMINI_API_KEY)
+    novas_div, cache_props = div.get("proposicoes") or [], {}
+
+    def _um(c):
+        pend = [n for n in lidas if U(n["url"]) not in ja[c]]
+        if not pend:
+            return c, [], None
+        try:
+            return c, ss.gerar_bullets(client, GEMINI_MODEL, c, pend, INI, novas_div, cache_props, forcar=True), None
+        except Exception as e:  # noqa: BLE001
+            return c, [], f"{type(e).__name__}: {e}"[:200]
+
+    quem = comp.quem_curto(_quem()) or "Alguém"
+    quando = comp.hora_curta(comp.agora())
+    n_add, falhas = 0, []
+    with st.spinner(f"Gerando para {', '.join(ss.CLIENTES[c]['titulo'] for c in clientes)}..."), ThreadPoolExecutor(5) as ex:
+        for c, bl, err in ex.map(_um, clientes):
+            extras = []
+            for b in bl:
+                if U(b.get("url", "")) in ja[c]:
+                    continue
+                ja[c].add(U(b.get("url", "")))
+                extras.append({**b, "adicionado": f"{quem} gerou para o cliente · {quando}"})
+            bullets.setdefault(c, []).extend(extras)
+            n_add += len(extras)
+            if err:
+                falhas.append(f"{ss.CLIENTES[c]['titulo']} ({err})")
+    SS["sint_bullets"] = bullets
+    for k in ("sint_arquivos", "sint_emails"):
+        SS.pop(k, None)
+    if n_add and SS.get("sint_versao"):
+        _gravar(INI, {"bullets": bullets})
+    SS["_toast"] = (f"{plural(n_add, 'bullet gerado', 'bullets gerados')}."
+                    + (f" Falhou: {'; '.join(falhas)}" if falhas else ""))
+    st.rerun()
+
+
+def _popover_gerar(chave: str, rotulo: str, alvo: list[dict], opcoes: list[str], explica: str):
+    if not opcoes or not alvo:
+        return
+    with st.popover(rotulo, icon=":material/auto_awesome:", key=f"gp_{chave}"):
+        st.markdown(f'<p class="eg-explica">{esc(explica)}</p>', unsafe_allow_html=True)
+        escolhidos_g = st.pills("Clientes", opcoes, selection_mode="multi", key=f"gp_{chave}_c",
+                                format_func=lambda c: ss.CLIENTES[c]["titulo"])
+        if st.button("Gerar", type="primary", key=f"gp_{chave}_go", disabled=not escolhidos_g):
+            _gerar_para(alvo, list(escolhidos_g))
+
+
+def _grupo(chave: str, cabeca_html: str, itens: list[tuple[str, str, bool]], render, sem: list[str], nota: str = "",
+           gerar: tuple[list[dict], list[str]] | None = None):
     """Notícia (ou audiência) da Divisão: título, botões dos clientes que têm bullet dela (ligado =
     vai para o Word), quem ficou sem e, embaixo, o bullet de cada cliente."""
     with st.container(key=f"nt_{chave}"):
@@ -1275,6 +1337,10 @@ def _grupo(chave: str, cabeca_html: str, itens: list[tuple[str, str, bool]], ren
             meta.append(nota)
         if meta:
             st.markdown(f'<p class="sx-semcli">{esc(" · ".join(meta))}</p>', unsafe_allow_html=True)
+        if gerar:
+            _popover_gerar(chave, "Gerar bullet para...", gerar[0], gerar[1],
+                           "O modelo escreve o bullet desta notícia para os clientes escolhidos, sem o filtro de tema. "
+                           "Leva alguns segundos e a equipe vê o bullet novo.")
     render()
 
 
@@ -1285,7 +1351,8 @@ POR_TEMA = VISAO == "Por tema"
 if POR_TEMA:
     st.markdown('<p class="eg-explica">Na ordem da Divisão semanal. Em cada notícia, os botões mostram os clientes '
                 'que receberam bullet dela: desmarcar tira o bullet daquele cliente do Word e do email. '
-                'Para levar a notícia a quem ficou sem, use Editar e Copiar para outro cliente.</p>',
+                'Para levar a notícia a quem ficou sem, use Gerar bullet para... (o modelo escreve o texto para o cliente) '
+                'ou Editar e Copiar para outro cliente (leva o texto igual).</p>',
                 unsafe_allow_html=True)
 
     def _u(url: str) -> str:
@@ -1306,11 +1373,16 @@ if POR_TEMA:
         n_bul = sum(len(por_url.get(_u(n["url"]), [])) for n in nots_sec)
         secao(sec or "Sem tema", f'{plural(len(nots_sec), "notícia", "notícias")} · {plural(n_bul, "bullet", "bullets")}',
               COR["dest"], "Notícias deste tema na Divisão e o bullet de cada cliente.", menor=True)
+        lidas_sec = [n for n in nots_sec if not n.get("erro")]
+        com_falta = [c for c in abas if any(c not in {c2 for c2, _, _ in por_url.get(_u(n["url"]), [])} for n in lidas_sec)]
+        _popover_gerar("t" + comp.chave_de(sec)[:12], "Gerar o tema para...", lidas_sec, com_falta, "O modelo escreve, para cada cliente escolhido, o bullet das notícias deste tema que "
+                       "ele ainda não tem, sem o filtro de tema. Leva alguns segundos.")
         for n in nots_sec:
             u = _u(n["url"])
             itens_b = por_url.get(u, [])
             tit_n = n.get("titulo") or n.get("fonte_titulo") or n["url"]
             sem = [c for c in abas if c not in {c2 for c2, _, _ in itens_b}]
+            faltam = list(sem)
             nota = ""
             if not itens_b:
                 sem = []
@@ -1318,7 +1390,8 @@ if POR_TEMA:
                         else "Nenhum cliente recebeu bullet desta notícia")
             _grupo(comp.chave_de(u)[:12], f'<p class="sx-not">{_a(n["url"], tit_n)}</p>',
                    [(c, f"sb_{c}_{i}_on", True) for c, i, _ in itens_b],
-                   lambda itens_b=itens_b: [_card_bullet(c, i, b, True) for c, i, b in itens_b], sem, nota)
+                   lambda itens_b=itens_b: [_card_bullet(c, i, b, True) for c, i, b in itens_b], sem, nota,
+                   gerar=None if n.get("erro") else ([n], faltam))
 
     auds_todas = [(c, ka, a) for c in abas for ka, a in _auds_de(c)]
     if auds_todas:
