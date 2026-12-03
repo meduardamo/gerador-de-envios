@@ -469,6 +469,8 @@ with st.sidebar:
                 except Exception as e:  # noqa: BLE001
                     st.warning(f"Não consegui apagar na planilha: {e}")
             _limpar_tudo()
+            # o rerun sai antes dos campos Área e Semana e o Streamlit descartaria o que estava escolhido
+            SS["_barra_guardada"] = {k: SS[k] for k in ("sint_area", "sint_dia") if SS.get(k)}
             st.rerun()
     st.markdown("---")
     st.caption(f"Usuário: **{st.session_state.get('name', '')}** ({st.session_state.get('username', '')})")
@@ -484,11 +486,12 @@ AREAS_SINT = ["Saúde", "Educação", "Primeira Infância"]  # as áreas da Agen
 _sem_acento = lambda t: t.lower().translate(str.maketrans("áéíóúãõç", "aeiouaoc"))  # noqa: E731
 _area_url = _sem_acento(str(st.query_params.get("area", "")))
 _area_ini = next((i for i, a in enumerate(AREAS_SINT) if _area_url and _sem_acento(a).startswith(_area_url[:3])), 0)
+SS.update(SS.pop("_barra_guardada", {}))  # Área e Semana voltam como estavam depois do Limpar tudo
 with st.container(horizontal=True, key="sx_barra", vertical_alignment="bottom"):
     AREA = st.selectbox("Área", AREAS_SINT, index=_area_ini, key="sint_area", width=200,
                         help="Mostra só os clientes da área, como na Agenda da Semana. Educação e Primeira Infância "
                              "usam o mesmo doc de links.")
-    dia = st.date_input("Semana", value=padrao, format="DD/MM/YYYY", width=170,
+    dia = st.date_input("Semana", value=padrao, format="DD/MM/YYYY", width=170, key="sint_dia",
                         help="Escolha qualquer dia: vale a semana de segunda a sexta.")
     INI = _segunda(dia)
     FIM = INI + dt.timedelta(days=4)
