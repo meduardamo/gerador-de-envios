@@ -76,6 +76,8 @@ p.ag-tit { font-size: 14px !important; font-weight: 700; margin: 0 !important; l
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ag-tit a, .ag-tit a:visited { color: #192D4E !important; text-decoration: none !important; }
 .ag-tit a:hover { color: #962E4D !important; text-decoration: underline !important; text-underline-offset: 3px; }
+p.ag-desc { -webkit-line-clamp: 6 !important; }
+.ag-desc a, .ag-desc a:visited { color: #192D4E !important; text-decoration: underline !important; text-underline-offset: 2px; }
 p.ag-ementa { font-size: 13px !important; color: #3A3A3A !important; margin: 3px 0 0 !important; line-height: 1.5 !important;
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 p.ag-meta { font-size: 12px !important; color: #6A6A66 !important; margin: 5px 0 0 !important; line-height: 1.5 !important; }
@@ -90,7 +92,7 @@ div[class*="st-key-ag_casa_EX"] [data-testid="stExpander"] summary::before { bac
 .st-key-ag_extras { gap: 8px !important; margin: 2px 0 14px; }
 .st-key-ag_extras [data-testid="stExpander"] summary p span { font-size: 12.5px; font-weight: 400; color: #6B6B6B !important; margin-left: 2px; }
 [data-testid="stMain"] .st-key-ag_extras div[data-testid="stForm"] { border: 0 !important; padding: 0 !important; background: transparent !important; }
-[data-testid="stMain"] .st-key-ag_extras [data-testid="stTextInput"] > label p, p.ag-rot { font-size: 0.72rem !important; font-weight: 600 !important; letter-spacing: .04em !important; text-transform: uppercase !important; color: #4E5A6E !important; }
+[data-testid="stMain"] .st-key-ag_extras :is([data-testid="stTextInput"], [data-testid="stTextArea"]) > label p, p.ag-rot { font-size: 0.72rem !important; font-weight: 600 !important; letter-spacing: .04em !important; text-transform: uppercase !important; color: #4E5A6E !important; }
 p.ag-rot { margin: 2px 0 -8px !important; }
 .st-key-ag_ex_lista { gap: 0 !important; margin-top: 6px; border-top: 1px solid #ECEBE6; }
 div[class*="st-key-ag_ex_ev_"] { padding: 8px 0; border-bottom: 1px solid #ECEBE6; }
@@ -244,8 +246,8 @@ def _salvar_selecao(sid: str, semana: dict, base: dict, atual: dict, quem: str) 
 EXECUTIVO_ABA = "Executivo"
 ABERTURA_ABA = "Texto de abertura"
 ABAS_EQUIPE = {
-    EXECUTIVO_ABA: (["Semana", "Item", "Dia", "Órgão", "Evento", "Hora", "Link", "Incluído por", "Incluído em"],
-                    [95, 120, 95, 280, 380, 90, 240, 170, 130], "WRAP"),
+    EXECUTIVO_ABA: (["Semana", "Item", "Dia", "Órgão", "Evento", "Descrição", "Hora", "Link", "Incluído por",
+                     "Incluído em"], [95, 120, 95, 280, 380, 380, 90, 240, 170, 130], "WRAP"),
     # o texto é longo: a célula corta em vez de quebrar, para a linha não ficar com a altura do texto
     ABERTURA_ABA: (["Semana", "Área", "Texto", "Salvo por", "Salvo em"], [95, 150, 380, 170, 130], "CLIP"),
 }
@@ -295,21 +297,22 @@ def _agora_txt() -> str:
 def _ler_executivo(sid: str) -> list[dict]:
     eventos = []
     for linha in _aba_equipe(EXECUTIVO_ABA).get_all_values()[1:]:
-        linha = (linha + [""] * 9)[:9]
+        linha = (linha + [""] * 10)[:10]
         if linha[0] != sid or not linha[1]:
             continue
         try:
             dia = dt.datetime.strptime(linha[2], "%d/%m/%Y").date().isoformat()
         except ValueError:
             continue
-        eventos.append(ag.item_executivo(linha[1], dia, linha[3], linha[4], linha[5], linha[6]))
+        eventos.append(ag.item_executivo(linha[1], dia, linha[3], linha[4], linha[6], linha[7], linha[5]))
     return sorted(eventos, key=lambda e: (e["dia"], e["ordem"]))
 
 
 def _gravar_evento(sid: str, ev: dict, quem: str) -> None:
     dia = dt.date.fromisoformat(ev["dia"]).strftime("%d/%m/%Y")
     _aba_equipe(EXECUTIVO_ABA).append_rows(
-        [[sid, ev["id"], dia, ev["colegiado"], ev["titulo"], ev["hora"], ev["reuniaoLink"], quem, _agora_txt()]],
+        [[sid, ev["id"], dia, ev["colegiado"], ev["titulo"], ev["descricao"], ev["hora"], ev["reuniaoLink"],
+          quem, _agora_txt()]],
         value_input_option="RAW")
 
 
@@ -320,7 +323,7 @@ def _apagar_evento(sid: str, iid: str) -> None:
         if (linha + ["", ""])[:2] == [sid, iid]:
             # a última linha de dados é esvaziada em vez de apagada: é dela que a próxima herda o formato
             if len(valores) <= 2:
-                ws.batch_clear([f"A{n}:I{n}"])
+                ws.batch_clear([f"A{n}:J{n}"])
             else:
                 ws.delete_rows(n)
             return
@@ -451,6 +454,15 @@ def _buscar_e_gravar(sid: str) -> tuple[dict, str]:
 def _rotulo_semana(sid: str) -> str:
     ini = dt.date.fromisoformat(sid)
     return ag.periodo_extenso(ini, ini + dt.timedelta(days=4))
+
+
+def _com_links(texto: str) -> str:
+    """Texto da descrição em HTML: [texto](endereço) e endereço solto viram link; uma linha por linha."""
+    linhas = []
+    for marcador, linha in ag.linhas_descricao(texto):
+        partes = "".join(_a(t, u) if u else _html.escape(t) for t, u in ag.partes_com_links(linha))
+        linhas.append(("• " if marcador else "") + partes)
+    return "<br>".join(linhas)
 
 
 def _a(texto: str, url: str | None) -> str:
@@ -722,6 +734,12 @@ with st.container(key="ag_extras"):
             c_evento, c_link = st.columns([2.2, 1.6])
             ex_evento = c_evento.text_input("Evento", key=f"ag_ex_evento_{_n}", placeholder="Nome do evento")
             ex_link = c_link.text_input("Link (opcional)", key=f"ag_ex_link_{_n}", placeholder="https://")
+            ex_desc = st.text_area(
+                "Descrição (opcional)", key=f"ag_ex_desc_{_n}", height=130,
+                placeholder="Pauta ou itens em destaque. Cada linha vira um parágrafo; "
+                            "comece a linha com - para virar marcador.\n"
+                            "Link: [texto do link](https://endereço) ou só o endereço.",
+            )
             st.markdown('<p class="ag-rot">Clientes</p>', unsafe_allow_html=True)
             ex_clis = st.pills("Clientes", CLIS, selection_mode="multi", key=f"ag_ex_clis_{_n}",
                                label_visibility="collapsed")
@@ -734,7 +752,9 @@ with st.container(key="ag_extras"):
                         c_txt, c_rm = st.columns([7, 1], vertical_alignment="center")
                         _quando_ev = " · ".join(x for x in (_dia_extenso(ev["dia"]), ev["hora"]) if x)
                         c_txt.markdown(f'<p class="ag-ex-ev"><span>{esc(_quando_ev)}</span> · <b>{esc(ev["colegiado"])}</b>'
-                                       f' · {_a(ev["titulo"], ev["tituloLink"])}</p>', unsafe_allow_html=True)
+                                       f' · {_a(ev["titulo"], ev["tituloLink"])}'
+                                       + (' <span>· com descrição</span>' if ev.get("descricao") else "")
+                                       + '</p>', unsafe_allow_html=True)
                         if c_rm.button("Remover", icon=":material/delete:", key=f"ag_ex_rm_{ev['id']}", width="stretch"):
                             remover_ex = ev["id"]
 
@@ -755,7 +775,8 @@ def _acoes_do_bloco() -> None:
         if not ex_orgao.strip() or not ex_evento.strip():
             st.session_state["ag_msg_extra"] = [("warning", "Preencha o órgão e o evento para incluir.")]
             _recarregar("executivo")
-        novo = ag.item_executivo(f"EX-{uuid.uuid4().hex[:10]}", ex_dia, ex_orgao, ex_evento, ex_hora, ex_link)
+        novo = ag.item_executivo(f"EX-{uuid.uuid4().hex[:10]}", ex_dia, ex_orgao, ex_evento, ex_hora, ex_link,
+                                 ex_desc)
         try:
             _gravar_evento(sid, novo, _quem())
             st.session_state[chave_ex] = sorted(executivo + [novo], key=lambda e: (e["dia"], e["ordem"]))
@@ -808,6 +829,8 @@ def _item(it: dict, fio: bool) -> None:
             + (f'<div class="ag-top">{chip("Novo desde segunda", "alerta")}</div>' if it["id"] in novos else "")
             + f'<p class="ag-tit" title="{esc(titulo)}">{_a(titulo, it.get("tituloLink") or it.get("reuniaoLink"))}</p>'
             + (f'<p class="ag-ementa" title="{esc(ementa)}">{esc(ementa)}</p>' if ementa else "")
+            + (f'<p class="ag-ementa ag-desc" title="{esc(it["descricao"])}">{_com_links(it["descricao"])}</p>'
+               if it.get("descricao") else "")
             + (f'<p class="ag-meta">{" · ".join(meta)}</p>' if meta else "")
             + (f'<p class="ag-conv" title="{esc(conv)}"><b>Convidados:</b> {esc(conv)}</p>' if conv else "")
             + "</div>",
@@ -859,7 +882,7 @@ def _sem_acento(t: str) -> str:
 
 
 def _texto_item(it: dict) -> str:
-    partes = [it.get(k) or "" for k in ("titulo", "ementa", "autor", "relator", "rotulo", "reuniao")]
+    partes = [it.get(k) or "" for k in ("titulo", "ementa", "descricao", "autor", "relator", "rotulo", "reuniao")]
     return _sem_acento(" ".join(partes + [ag.nome_orgao(it)] + list(it.get("convidados") or [])))
 
 

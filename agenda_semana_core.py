@@ -580,12 +580,53 @@ def _ordem_da_hora(hora: str) -> str:
     return f"{int(m.group(1)):02d}:{m.group(2) or '00'}"
 
 
-def item_executivo(iid: str, dia: str, orgao: str, evento: str, hora: str = "", link: str = "") -> dict:
-    """Evento do Poder Executivo no formato dos itens da pauta."""
+def item_executivo(iid: str, dia: str, orgao: str, evento: str, hora: str = "", link: str = "",
+                   descricao: str = "") -> dict:
+    """Evento do Poder Executivo no formato dos itens da pauta.
+
+    `descricao` é texto livre (pauta, itens em destaque): uma linha por parágrafo, linha que
+    começa com "-" vira marcador, e link entra como [texto](endereço) ou o endereço solto."""
     hora, link = _limpa(hora), _limpa(link)
+    descricao = "\n".join(l.rstrip() for l in str(descricao or "").strip().splitlines())
     return {"id": iid, "dia": dia, "hora": hora, "ordem": _ordem_da_hora(hora), "casa": "EX",
             "colegiado": _limpa(orgao), "reuniaoLink": link, "reuniao": "", "rotulo": "",
-            "tipo": "evento", "titulo": _limpa(evento), "tituloLink": link, "ementa": ""}
+            "tipo": "evento", "titulo": _limpa(evento), "tituloLink": link, "ementa": "",
+            "descricao": descricao}
+
+
+# [texto](https://...) ou o endereço solto; o ponto final colado no endereço fica fora do link
+RE_LINK_TEXTO = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)|(https?://[^\s<>()]+)")
+_RE_MARCADOR_LINHA = re.compile(r"^\s*[-–•*]\s+")
+
+
+def partes_com_links(texto: str) -> list[tuple[str, str]]:
+    """'veja [a pauta](https://x) hoje' -> [('veja ', ''), ('a pauta', 'https://x'), (' hoje', '')]."""
+    out, pos = [], 0
+    for m in RE_LINK_TEXTO.finditer(texto or ""):
+        if m.start() > pos:
+            out.append((texto[pos:m.start()], ""))
+        if m.group(1):
+            out.append((m.group(1), m.group(2)))
+        else:
+            url = m.group(3).rstrip(".,;:!?")
+            out.append((url, url))
+            if len(url) < len(m.group(3)):
+                out.append((m.group(3)[len(url):], ""))
+        pos = m.end()
+    if pos < len(texto or ""):
+        out.append((texto[pos:], ""))
+    return out
+
+
+def linhas_descricao(texto: str) -> list[tuple[bool, str]]:
+    """Linhas não vazias da descrição: (é marcador, texto sem o marcador)."""
+    out = []
+    for l in str(texto or "").splitlines():
+        if not l.strip():
+            continue
+        m = _RE_MARCADOR_LINHA.match(l)
+        out.append((bool(m), l[m.end():].strip() if m else l.strip()))
+    return out
 
 
 def nome_orgao(item: dict) -> str:
@@ -686,6 +727,11 @@ def _item_xml(d: _Doc, it: dict) -> list[str]:
         if it.get("ementa") and it["ementa"] != it["titulo"]:
             txt += d.run(" - " + it["ementa"])
         out = [d.p(txt)]
+    if it.get("descricao"):
+        out.append(d.p())
+        for marcador, linha in linhas_descricao(it["descricao"]):
+            runs = "".join(d.link(t, u) if u else d.run(t) for t, u in partes_com_links(linha))
+            out.append(d.bullet(runs, NUM_CONVIDADO) if marcador else d.p(runs))
     if it.get("convidados"):
         out += [d.p(), d.negrito("Participantes confirmados:")]
         out += _lista_convidados(d, it["convidados"])
