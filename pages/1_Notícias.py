@@ -786,7 +786,7 @@ for _ridx, r in _feed.head(_FEED_LIM).iterrows():
     _uf_r = _uf_ajustada(r.get("uf", ""), _tema_r or _tipo_r, _titulo, r.get("busca", ""))
     _escopo_r = _escopo_alerta(_uf_r, _cargo_r, _tema_r or _tipo_r, _cand)
     if _escopo_r == "Subnacional":
-        _escopo_r += f", {_uf_relevante(_uf_r, _cargo_r, _tema_r or _tipo_r, _cand)}"
+        _escopo_r += f" ({_uf_relevante(_uf_r, _cargo_r, _tema_r or _tipo_r, _cand)})"
 
     _tipo_html = (f'<span class="nt-tipo"><i style="background:{_TIPO_COR.get(_tipo_r, MUDO)}"></i>'
                   f'{_TIPO_ROTULO[_tipo_r]}</span>' if _tipo_r in _TIPO_ROTULO else "")
