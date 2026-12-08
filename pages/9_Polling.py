@@ -2053,7 +2053,7 @@ def render_colar():
         if url.strip():
             try:
                 _, cargo, uf, turno = _colar_cargo_uf_turno(url)
-                st.success(f"{cargo.capitalize()} · {uf} · {turno.upper()}")
+                st.success(f"{cargo.capitalize()}, {uf}, {turno.upper()}")
             except SystemExit:
                 st.error("URL fora do padrão .../2026/cargo/uf/t1")
 
@@ -2088,8 +2088,8 @@ def render_colar():
     st.markdown('<div class="ge-rule">Revisão</div>', unsafe_allow_html=True)
     n_pesquisas = len({p.get("poll_id") for p in res["linhas_p"]})  # registros únicos
     n_cenarios = len(res["linhas_p"])                               # 1 linha por cenário
-    st.write(f"**{n_pesquisas} pesquisa(s)** · **{n_cenarios} cenário(s)** · "
-             f"**{len(res['linhas_r'])} resultado(s)** · vai pra Matriz **{res['turno'].upper()}**")
+    st.write(f"**{n_pesquisas} pesquisa(s)**, **{n_cenarios} cenário(s)**, "
+             f"**{len(res['linhas_r'])} resultado(s)**; vai pra Matriz **{res['turno'].upper()}**")
     for aviso in res["avisos"]:
         st.markdown(f'<div class="ge-alerta-cenario">⚠️ {aviso}</div>', unsafe_allow_html=True)
 
@@ -2127,7 +2127,7 @@ def render_colar():
             st.info("Todo o texto colado é de registro que já está na matriz. Nada a gravar.")
             return
         n_p_grava = len({p.get("poll_id") for p in linhas_p})
-        st.write(f"Vai gravar **{n_p_grava} pesquisa(s)** · **{len(linhas_p)} cenário(s)** · "
+        st.write(f"Vai gravar **{n_p_grava} pesquisa(s)**, **{len(linhas_p)} cenário(s)** e "
                  f"**{len(linhas_r)} resultado(s)**.")
     rotulo_botao = (f"[TESTE] Gravar nas abas _novas da {nome_destino}"
                     if MODO_TESTE_COLAR else f"Gravar na {nome_destino}")

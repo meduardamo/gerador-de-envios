@@ -575,7 +575,7 @@ _per = (f'{view["_data"].min().strftime("%d/%m")} a {view["_data"].max().strftim
         if view["_data"].notna().any() else "")
 resumo([(len(view), " notícias"), (n_alertas, " alertas"), (n_cands, " pessoas citadas"),
         (n_fontes, " fontes")] + ([(_per, "")] if _per else []))
-st.caption(f"Atualiza a cada {CACHE_TTL_MIN} min · carregado às {datetime.now(APP_TZ).strftime('%H:%M')}")
+st.caption(f"Atualiza a cada {CACHE_TTL_MIN} min, carregado às {datetime.now(APP_TZ).strftime('%H:%M')}")
 
 if view.empty:
     vazio("Nenhuma notícia para os filtros escolhidos.")
@@ -786,14 +786,14 @@ for _ridx, r in _feed.head(_FEED_LIM).iterrows():
     _uf_r = _uf_ajustada(r.get("uf", ""), _tema_r or _tipo_r, _titulo, r.get("busca", ""))
     _escopo_r = _escopo_alerta(_uf_r, _cargo_r, _tema_r or _tipo_r, _cand)
     if _escopo_r == "Subnacional":
-        _escopo_r += f" · {_uf_relevante(_uf_r, _cargo_r, _tema_r or _tipo_r, _cand)}"
+        _escopo_r += f", {_uf_relevante(_uf_r, _cargo_r, _tema_r or _tipo_r, _cand)}"
 
     _tipo_html = (f'<span class="nt-tipo"><i style="background:{_TIPO_COR.get(_tipo_r, MUDO)}"></i>'
                   f'{_TIPO_ROTULO[_tipo_r]}</span>' if _tipo_r in _TIPO_ROTULO else "")
     _selo, _repete = "", ""
     if _alerta_r == "sim":
         _tema_dif = _TIPO_ROTULO.get(_tema_r, _tema_r) if _tema_r and _tema_r != _tipo_r else ""
-        _selo = f'<span class="nt-selo alerta">{esc(" · ".join(filter(None, ["Alerta", _tema_dif])))}</span>'
+        _selo = f'<span class="nt-selo alerta">{esc(": ".join(filter(None, ["Alerta", _tema_dif])))}</span>'
     elif _alerta_r == "repetido":
         _selo = ('<span class="nt-selo repetido" title="Mesmo fato de um alerta das últimas 48h, '
                  'saído em outro veículo. Não gera email de novo.">Já alertado em outra notícia</span>')
@@ -804,7 +804,7 @@ for _ridx, r in _feed.head(_FEED_LIM).iterrows():
             _repete = f'repete o alerta de {_o[0].strftime("%d/%m %H:%M")}: {_o_tit}'
     _titulo_html = (f'<a href="{esc(_link)}" target="_blank">{esc(_titulo)}</a>'
                     if _link.startswith("http") else esc(_titulo))
-    _meta = " · ".join(filter(None, [_tipo_html, esc(_escopo_r), esc(_ident), esc(_fonte), _data_fmt]))
+    _meta = ", ".join(filter(None, [_tipo_html, esc(_escopo_r), esc(_ident), esc(_fonte), _data_fmt]))
     if _repete:
         _meta += f"<br>{_repete}"
 

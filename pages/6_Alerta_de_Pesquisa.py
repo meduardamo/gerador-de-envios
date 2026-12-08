@@ -519,7 +519,7 @@ with aba_revisao:
                 "" if payload.get("confianca") is None else str(payload["confianca"]))
             payload["confianca"] = normalizar_percentual_resultado(confianca_txt)
             m7.text_input("Cargo e UF do cenário",
-                          f"{cenario.get('cargo') or payload.get('cargo') or ''} · "
+                          f"{cenario.get('cargo') or payload.get('cargo') or ''}, "
                           f"{cenario.get('uf') or payload.get('uf') or ''}", disabled=True)
 
             # O number_input não tem estado "vazio": devolve 0. Zero aqui é campo

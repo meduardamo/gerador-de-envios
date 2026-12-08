@@ -676,7 +676,7 @@ if pacote_pronto:
     extra = f" (atualização {dt.date.fromisoformat(atualizacao):%d.%m})" if atualizacao else ""
     secao("Word pronto",
           _plural(len(contagem), "cliente", "clientes")
-          + (f" · atualização {dt.date.fromisoformat(atualizacao):%d/%m}" if atualizacao else ""),
+          + (f", atualização {dt.date.fromisoformat(atualizacao):%d/%m}" if atualizacao else ""),
           "#1F5E43",
           "Um documento por cliente, só com os itens marcados para ele. "
           "Item de reunião cancelada ou adiada fica de fora.")
@@ -695,7 +695,7 @@ if pacote_pronto:
         with st.container(key="ag_por_cliente"):
             cols = st.columns(len(CLIS))
             for col, (nome, dados), (cli, n) in zip(cols, arquivos.items(), contagem.items()):
-                col.download_button(f"{cli} · {n}", data=dados, file_name=nome, width="stretch",
+                col.download_button(f"{cli} ({n})", data=dados, file_name=nome, width="stretch",
                                     mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                                     icon=":material/download:", key=f"ag_baixar_{cli}",
                                     help=f"{_plural(n, 'item', 'itens')} no Word de {cli}")
@@ -764,10 +764,10 @@ with st.container(key="ag_extras"):
                 for ev in executivo:
                     with st.container(key=f"ag_ex_ev_{ev['id']}"):
                         c_txt, c_rm = st.columns([7, 1], vertical_alignment="center")
-                        _quando_ev = " · ".join(x for x in (_dia_extenso(ev["dia"]), ev["hora"]) if x)
-                        c_txt.markdown(f'<p class="ag-ex-ev"><span>{esc(_quando_ev)}</span> · <b>{esc(ev["colegiado"])}</b>'
-                                       f' · {_a(ev["titulo"], ev["tituloLink"])}'
-                                       + (' <span>· com descrição</span>' if ev.get("descricao") else "")
+                        _quando_ev = ", ".join(x for x in (_dia_extenso(ev["dia"]), ev["hora"]) if x)
+                        c_txt.markdown(f'<p class="ag-ex-ev"><span>{esc(_quando_ev)}</span>, <b>{esc(ev["colegiado"])}</b>'
+                                       f', {_a(ev["titulo"], ev["tituloLink"])}'
+                                       + ('<span>, com descrição</span>' if ev.get("descricao") else "")
                                        + '</p>', unsafe_allow_html=True)
                         if c_rm.button("Remover", icon=":material/delete:", key=f"ag_ex_rm_{ev['id']}", width="stretch"):
                             remover_ex = ev["id"]
@@ -845,7 +845,7 @@ def _item(it: dict, fio: bool) -> None:
             + (f'<p class="ag-ementa" title="{esc(ementa)}">{esc(ementa)}</p>' if ementa else "")
             + (f'<p class="ag-ementa ag-desc" title="{esc(it["descricao"])}">{_com_links(it["descricao"])}</p>'
                if it.get("descricao") else "")
-            + (f'<p class="ag-meta">{" · ".join(meta)}</p>' if meta else "")
+            + (f'<p class="ag-meta">{"; ".join(meta)}</p>' if meta else "")
             + (f'<p class="ag-conv" title="{esc(conv)}"><b>Convidados:</b> {esc(conv)}</p>' if conv else "")
             + "</div>",
             unsafe_allow_html=True,
@@ -876,11 +876,11 @@ def _comissao(it: dict) -> str:
     if len(nome) > 80:  # comissão especial traz a ementa inteira no nome; fica o começo e a sigla
         sigla = nome[nome.rfind(" ("):] if nome.endswith(")") else ""
         nome = nome[:70].rsplit(" ", 1)[0] + "…" + sigla
-    return f'{nome} · {"Câmara" if it["casa"] == "CD" else "Senado"}'
+    return f'{nome}, {"Câmara" if it["casa"] == "CD" else "Senado"}'
 
 
 comissoes = sorted({_comissao(i) for i in pauta if not so_novos or i["id"] in novos},
-                   key=lambda c: (c.rsplit(" · ", 1)[1] != "Câmara", c.startswith("Plenário"), c))
+                   key=lambda c: (c.rsplit(", ", 1)[1] != "Câmara", c.startswith("Plenário"), c))
 filtro_key = f"ag_comissoes_{sid}_{area}"
 if filtro_key in st.session_state:  # comissão que sumiu da pauta (ou da chave de novos) sai do filtro
     st.session_state[filtro_key] = [c for c in st.session_state[filtro_key] if c in comissoes]
@@ -908,7 +908,7 @@ with st.container(horizontal=True, vertical_alignment="top", key="ag_filtro"):
     filtro = st.multiselect(
         "Comissões", comissoes, key=filtro_key, placeholder="Todas as comissões",
         label_visibility="collapsed",
-        # "Comissão de Saúde (CSAUDE) · Câmara" aparece como "Saúde (CSAUDE) · Câmara"
+        # "Comissão de Saúde (CSAUDE), Câmara" aparece como "Saúde (CSAUDE), Câmara"
         format_func=lambda c: c.removeprefix("Comissão de ").removeprefix("Comissão do ").removeprefix("Comissão da "),
     )
     if novos:
@@ -987,7 +987,7 @@ with st.form("ag_form", border=False):
         vazio("Nenhum item para mostrar. Limpe a busca e o filtro de comissões ou desligue a chave de "
               "itens novos para ver a pauta completa.")
     else:
-        abas = st.tabs([f"{_dia_extenso(d)} · {sum(1 for i in visiveis if i['dia'] == d)}" for d in dias_vis])
+        abas = st.tabs([f"{_dia_extenso(d)}: {sum(1 for i in visiveis if i['dia'] == d)}" for d in dias_vis])
         for aba, dia in zip(abas, dias_vis):
             with aba:
                 do_dia = [i for i in visiveis if i["dia"] == dia]
@@ -1007,7 +1007,7 @@ with st.form("ag_form", border=False):
                             st.expander(f"{casa_nome} :gray[{_plural(len(da_casa), 'item', 'itens')}]", expanded=True):
                         for g, grupo in enumerate(grupos):
                             it0 = grupo[0]
-                            detalhe = " · ".join(x for x in (it0.get("reuniao") or it0.get("rotulo"), it0.get("hora")) if x)
+                            detalhe = ", ".join(x for x in (it0.get("reuniao") or it0.get("rotulo"), it0.get("hora")) if x)
                             with st.container(key=f"ag_reu_{dia}_{casa}_{g}"):
                                 st.markdown(
                                     f'<p class="ag-org">{_a(ag.nome_orgao(it0), it0["reuniaoLink"])}</p>'

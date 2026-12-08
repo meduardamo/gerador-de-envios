@@ -206,7 +206,7 @@ def _bloco_andamento(m: dict, area: str, quem: list[str]):
         col1.markdown(f'<div class="{"" if on else "sx-fora"}"><div class="sx-top">{"".join(chips)}</div>'
                       f'<p class="sx-h">{link}</p><p class="sx-txt">{esc(sit)}</p>'
                       f'<p class="sx-ementa">{esc(m["ementa"])}</p>'
-                      + (f'<p class="sx-meta">{esc(m["autor"])}' + (f' · relatoria: {esc(m["relator"])}' if m.get("relator") else "")
+                      + (f'<p class="sx-meta">{esc(m["autor"])}' + (f'; relatoria: {esc(m["relator"])}' if m.get("relator") else "")
                          + "</p>" if m.get("autor") else "") + "</div>", unsafe_allow_html=True)
 
 

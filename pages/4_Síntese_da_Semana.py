@@ -59,9 +59,9 @@ label:has(input[role="switch"]) p { text-transform: none !important; letter-spac
 [data-testid="stFileUploaderDropzone"] button [data-testid="stMarkdownContainer"] p { font-size: 0 !important; }
 [data-testid="stFileUploaderDropzone"] button [data-testid="stMarkdownContainer"] p::after { content: "Enviar arquivo"; font-size: 14px; }
 [data-testid="stFileUploaderDropzoneInstructions"] span { font-size: 0 !important; }
-[data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "Arraste aqui ou clique · até 200 MB"; font-size: 13px; }
-.st-key-sint_div_arq [data-testid="stFileUploaderDropzoneInstructions"] span::after, div[class*="st-key-sint_div_arq_"] [data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "Arraste aqui ou clique · Word ou PDF, até 200 MB"; }
-div[class*="st-key-xls_"] [data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "Arraste aqui ou clique · XLS ou XLSX, até 200 MB"; }
+[data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "Arraste aqui ou clique, até 200 MB"; font-size: 13px; }
+.st-key-sint_div_arq [data-testid="stFileUploaderDropzoneInstructions"] span::after, div[class*="st-key-sint_div_arq_"] [data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "Arraste aqui ou clique: Word ou PDF, até 200 MB"; }
+div[class*="st-key-xls_"] [data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "Arraste aqui ou clique: XLS ou XLSX, até 200 MB"; }
 
 /* cabeçalho */
 .st-key-sx_barra { align-items: flex-end; gap: 28px !important; margin-bottom: 6px; }
@@ -364,7 +364,7 @@ def plural(n: int, um: str, varios: str) -> str:
 
 
 def _ultima_mudanca(grupo: str) -> str:
-    """'Lívia desligou · 19/11 10:32': a última linha da revisão entre as chaves do item."""
+    """'Lívia desligou, 19/11 10:32': a última linha da revisão entre as chaves do item."""
     rev = SS.get("_rev") or {}
     ult = max((r | {"k": k} for k, r in rev.items() if k == grupo or k.startswith(grupo + "_")),
               key=lambda r: r["n"], default=None)
@@ -374,7 +374,7 @@ def _ultima_mudanca(grupo: str) -> str:
         acao = "ligou" if ult["valor"] else "desligou"
     else:
         acao = "editou"
-    return f"{comp.quem_curto(ult['por']) or 'Alguém'} {acao} · {comp.hora_curta(ult['em'])}"
+    return f"{comp.quem_curto(ult['por']) or 'Alguém'} {acao}, {comp.hora_curta(ult['em'])}"
 
 
 def _campo(tipo, rotulo: str, chave: str, valor: str, outras: list[str] | None = None, **kw):
@@ -639,7 +639,7 @@ def _etapas():
          else "Suba o PDF ou o Word baixado do Docs"),
         (("atual" if n_pend else "feita") if bl else ("atual" if div_ else "aberta"), "Bullets e revisão",
          (f'{plural(nb, "bullet", "bullets")} em {plural(len(bl), "cliente", "clientes")}'
-          + (f' · {plural(n_pend, "notícia nova", "notícias novas")}' if n_pend else "")) if bl
+          + (f', {plural(n_pend, "notícia nova", "notícias novas")}' if n_pend else "")) if bl
          else "Gerados a partir das notícias e dos temas de cada cliente"),
         ("feita" if arqs_ else ("atual" if bl else "aberta"), "Word, PDF e email",
          f'{plural(len(SS.get("sint_emails") or {}), "cliente pronto", "clientes prontos")} para baixar' if arqs_
@@ -852,7 +852,7 @@ if gerar_novas:
                     continue
                 if u:
                     ja_urls.add(u)
-                extras.append({**b, "adicionado": f"Nova Divisão ({quem_lbl}) · {quando_lbl}"})
+                extras.append({**b, "adicionado": f"Nova Divisão ({quem_lbl}), {quando_lbl}"})
             bullets_atual.setdefault(c, []).extend(extras)
             n_add += len(extras)
             if err:
@@ -1195,7 +1195,7 @@ def _card_bullet(c: str, i: int, b: dict, com_cliente: bool = False):
     """Bloco do bullet; na vista por tema o topo mostra o cliente e a seção do Word dele."""
     tit = SS.get(f"sb_{c}_{i}_t", b["titulo"])
     txt = SS.get(f"sb_{c}_{i}_x", b["texto"])
-    docs = " · ".join(_a(d["url"], d["nome"]) for d in b.get("documentos", []))
+    docs = ", ".join(_a(d["url"], d["nome"]) for d in b.get("documentos", []))
 
     def _editar(c=c, i=i, b=b):
         _campo(st.text_input, "Título", f"sb_{c}_{i}_t", b["titulo"])
@@ -1226,7 +1226,7 @@ def _card_bullet(c: str, i: int, b: dict, com_cliente: bool = False):
                     "texto": SS.get(f"sb_{c}_{i}_x", b["texto"]).strip(),
                     "documentos": list(b.get("documentos") or []),
                     "fonte_titulo": b.get("fonte_titulo", ""),
-                    "adicionado": f"{quem} copiou de {ss.CLIENTES[c]['titulo']} · {comp.hora_curta(comp.agora())}",
+                    "adicionado": f"{quem} copiou de {ss.CLIENTES[c]['titulo']}, {comp.hora_curta(comp.agora())}",
                 }
                 _acrescentar_bullet(dest, novo, f"Bullet copiado para {ss.CLIENTES[dest]['titulo']}.")
 
@@ -1300,7 +1300,7 @@ def _cards_juntos(chave: str, membros: list[dict], url: str, topo_extra: str = "
         on = any(SS.get(f"{m['base']}_on", m["on"]) for m in ms)
         chips = "".join(chip(ss.CLIENTES[m["c"]]["titulo"], "org") for m in ms) if varias else ""
         chips += "".join(chip(r) for r in dict.fromkeys(_rotulo_secao(m) for m in ms))
-        docs = " · ".join(_a(d["url"], d["nome"]) for d in m0["docs"])
+        docs = ", ".join(_a(d["url"], d["nome"]) for d in m0["docs"])
         marca = _ultima_mudanca(m0["base"]) or m0["nota"]
         nomes = ", ".join(ss.CLIENTES[m["c"]]["titulo"] for m in ms)
         with st.container(key=f"it_g{chave}_{n_v}"):
@@ -1382,7 +1382,7 @@ def _gerar_para(alvo: list[dict], clientes: list[str]):
             else:
                 sec = sec_comum
             bullets.setdefault(c, []).append({**b2, "secao": sec, "titulo": tit, "texto": txt,
-                                              "adicionado": f"{quem} levou para o cliente · {quando}"})
+                                              "adicionado": f"{quem} levou para o cliente, {quando}"})
             ja[c].add(u)
             n_copia += 1
     alvo = [n for n in alvo if any(U(n["url"]) not in ja[c] for c in clientes)]
@@ -1421,7 +1421,7 @@ def _gerar_para(alvo: list[dict], clientes: list[str]):
                     continue
                 ja[c].add(U(b.get("url", "")))
                 urls_novas.add(U(b.get("url", "")))
-                extras.append({**b, "adicionado": f"{quem} gerou para o cliente · {quando}"})
+                extras.append({**b, "adicionado": f"{quem} gerou para o cliente, {quando}"})
             bullets.setdefault(c, []).extend(extras)
             n_add += len(extras)
             if err:
@@ -1467,7 +1467,7 @@ def _grupo(chave: str, cabeca_html: str, itens: list[tuple[str, str, bool]], ren
         if nota:
             meta.append(nota)
         if meta:
-            st.markdown(f'<p class="sx-semcli">{esc(" · ".join(meta))}</p>', unsafe_allow_html=True)
+            st.markdown(f'<p class="sx-semcli">{esc("; ".join(meta))}</p>', unsafe_allow_html=True)
         if gerar:
             _popover_gerar(chave, "Gerar bullet para...", gerar[0], gerar[1],
                            "Se algum cliente já tem esta notícia, o escolhido recebe o mesmo texto. Se nenhum tem, "
@@ -1519,7 +1519,7 @@ if POR_TEMA:
     for sec in dict.fromkeys(n.get("secao", "") for n in vistas.values()):
         nots_sec = [n for n in vistas.values() if n.get("secao", "") == sec]
         n_bul = sum(len(por_url.get(_u(n["url"]), [])) for n in nots_sec)
-        secao(sec or "Sem tema", f'{plural(len(nots_sec), "notícia", "notícias")} · {plural(n_bul, "bullet", "bullets")}',
+        secao(sec or "Sem tema", f'{plural(len(nots_sec), "notícia", "notícias")}, {plural(n_bul, "bullet", "bullets")}',
               COR["dest"], "Notícias deste tema na Divisão e o bullet de cada cliente.", menor=True)
         lidas_sec = [n for n in nots_sec if not n.get("erro")]
         com_falta = [c for c in abas if any(c not in {c2 for c2, _, _ in por_url.get(_u(n["url"]), [])} for n in lidas_sec)]
@@ -1569,7 +1569,7 @@ if POR_TEMA:
     st.markdown('<p class="eg-explica" style="margin-top:22px">Por cliente: clipping, bullet adicionado à mão, '
                 'novas proposições, movimentações e DOU.</p>', unsafe_allow_html=True)
 
-tabs = st.tabs([f"{ss.CLIENTES[c]['titulo']} · {len(bullets[c]) + len(_auds_de(c))}" for c in abas])
+tabs = st.tabs([f"{ss.CLIENTES[c]['titulo']} ({len(bullets[c]) + len(_auds_de(c))})" for c in abas])
 for c, tab in zip(abas, tabs):
     with tab:
         novas = _novas_de(c)
@@ -1646,7 +1646,7 @@ for c, tab in zip(abas, tabs):
                     "texto": txt_nb.strip(),
                     "documentos": [],
                     "fonte_titulo": escolhida.get("titulo", "") if escolhida else "",
-                    "adicionado": f"{quem} adicionou · {comp.hora_curta(comp.agora())}",
+                    "adicionado": f"{quem} adicionou, {comp.hora_curta(comp.agora())}",
                 }
                 for kf in (f"nb_{c}_not", f"nb_{c}_url", f"nb_{c}_tema", f"nb_{c}_tit", f"nb_{c}_txt"):
                     SS.pop(kf, None)
@@ -1673,7 +1673,7 @@ for c, tab in zip(abas, tabs):
             vazio("Proposições do Desiderata são de Niterói e do RJ; entram à mão.")
         else:
             if url_m:
-                st.markdown(f'<p class="eg-explica">Fonte: Câmara e Senado · <a href="{url_m}" target="_blank">'
+                st.markdown(f'<p class="eg-explica">Fonte: Câmara e Senado, <a href="{url_m}" target="_blank">'
                             'conferir na Matriz do Inteligov</a></p>', unsafe_allow_html=True)
             if movs_por_cli is None:
                 vazio("Não consegui consultar a Câmara e o Senado agora.")
@@ -1684,7 +1684,7 @@ for c, tab in zip(abas, tabs):
                     vazio("Nenhuma proposição acompanhada andou na semana.")
             for km, m in zip(_k_movs(c, movs_c), movs_c):
                 casa = "Senado" if "senado" in (m.get("link") or "") else ("Câmara" if "camara" in (m.get("link") or "") else "")
-                quem = " · ".join(x for x in [m.get("autor") and f"Autoria: {esc(m['autor'])}",
+                quem = "; ".join(x for x in [m.get("autor") and f"Autoria: {esc(m['autor'])}",
                                               m.get("relator") and f"Relatoria: {esc(m['relator'])}"] if x)
                 teor = f'<span class="teor">{_a(m["teor"], "inteiro teor ↗")}</span>' if m.get("teor") else ""
                 _item(km,
@@ -1804,7 +1804,7 @@ if arqs:
                 sub_cli = [plural(n_on, "bullet", "bullets")]
                 if clipping.get(c):
                     sub_cli.append(plural(len(clipping[c]), "clipping", "clippings"))
-                c0.markdown(f'<p class="sx-cli">{esc(ss.CLIENTES[c]["titulo"])}<span>{" · ".join(sub_cli)}</span></p>',
+                c0.markdown(f'<p class="sx-cli">{esc(ss.CLIENTES[c]["titulo"])}<span>{", ".join(sub_cli)}</span></p>',
                             unsafe_allow_html=True)
                 with c1:
                     with st.container(horizontal=True, gap="small"):
@@ -1833,7 +1833,7 @@ if arqs:
                             itens_anx.append(plural(n_mov, "mov", "movs"))
                         if n_dou:
                             itens_anx.append(plural(n_dou, "ato no DOU", "atos no DOU"))
-                        st.markdown(f'<div class="sx-anx-sub">{" · ".join(itens_anx)}</div>', unsafe_allow_html=True)
+                        st.markdown(f'<div class="sx-anx-sub">{", ".join(itens_anx)}</div>', unsafe_allow_html=True)
                     else:
                         st.markdown('<div class="sx-sem-anx"><span class="sx-tag-vazio">Sem anexo</span></div>'
                                     '<div class="sx-anx-sub">Nenhuma proposição ou ato</div>',
