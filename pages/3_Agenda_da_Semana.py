@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 import gspread
 import streamlit as st
 import streamlit.components.v1 as components
+from streamlit_lexical import streamlit_lexical
 from google.oauth2.service_account import Credentials
 
 import agenda_repo as repo
@@ -94,6 +95,9 @@ div[class*="st-key-ag_casa_EX"] [data-testid="stExpander"] summary::before { bac
 [data-testid="stMain"] .st-key-ag_extras div[data-testid="stForm"] { border: 0 !important; padding: 0 !important; background: transparent !important; }
 [data-testid="stMain"] .st-key-ag_extras :is([data-testid="stTextInput"], [data-testid="stTextArea"]) > label p, p.ag-rot { font-size: 0.72rem !important; font-weight: 600 !important; letter-spacing: .04em !important; text-transform: uppercase !important; color: #4E5A6E !important; }
 p.ag-rot { margin: 2px 0 -8px !important; }
+/* o editor nasce dentro do bloco recolhido e mede altura zero; a mínima garante que apareça ao abrir */
+.st-key-ag_ex_desc_caixa { margin-top: 10px; }
+.st-key-ag_ex_desc_caixa iframe { min-height: 200px !important; border: 1px solid #DADAD4 !important; border-radius: 8px; background: #fff; }
 .st-key-ag_ex_lista { gap: 0 !important; margin-top: 6px; border-top: 1px solid #ECEBE6; }
 div[class*="st-key-ag_ex_ev_"] { padding: 8px 0; border-bottom: 1px solid #ECEBE6; }
 div[class*="st-key-ag_ex_ev_"] [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
@@ -457,11 +461,15 @@ def _rotulo_semana(sid: str) -> str:
 
 
 def _com_links(texto: str) -> str:
-    """Texto da descrição em HTML: [texto](endereço) e endereço solto viram link; uma linha por linha."""
+    """Descrição (markdown do editor) em HTML para o cartão: links, negrito e itálico; uma linha por linha."""
+    def trecho(t, u, b, i):
+        h = _a(t, u) if u else _html.escape(t)
+        h = f"<i>{h}</i>" if i else h
+        return f"<b>{h}</b>" if b else h
     linhas = []
-    for marcador, linha in ag.linhas_descricao(texto):
-        partes = "".join(_a(t, u) if u else _html.escape(t) for t, u in ag.partes_com_links(linha))
-        linhas.append(("• " if marcador else "") + partes)
+    for tipo, linha in ag.linhas_descricao(texto):
+        partes = "".join(trecho(*x) for x in ag.partes_formatadas(linha, negrito=tipo == "h"))
+        linhas.append(("• " if tipo == "li" else "") + partes)
     return "<br>".join(linhas)
 
 
@@ -734,12 +742,14 @@ with st.container(key="ag_extras"):
             c_evento, c_link = st.columns([2.2, 1.6])
             ex_evento = c_evento.text_input("Evento", key=f"ag_ex_evento_{_n}", placeholder="Nome do evento")
             ex_link = c_link.text_input("Link (opcional)", key=f"ag_ex_link_{_n}", placeholder="https://")
-            ex_desc = st.text_area(
-                "Descrição (opcional)", key=f"ag_ex_desc_{_n}", height=130,
-                placeholder="Pauta ou itens em destaque. Cada linha vira um parágrafo; "
-                            "comece a linha com - para virar marcador.\n"
-                            "Link: [texto do link](https://endereço) ou só o endereço.",
-            )
+            # editor com formatação: colar do Google Docs traz links, negrito e marcadores
+            # (o valor chega em markdown, que o Word lê); o texto só vai ao servidor ao incluir
+            st.markdown('<p class="ag-rot">Descrição (opcional)</p>', unsafe_allow_html=True)
+            with st.container(key="ag_ex_desc_caixa"):
+                ex_desc = streamlit_lexical(
+                    value="", height=140, debounce=300, key=f"ag_ex_desc_{_n}",
+                    placeholder="Pauta ou itens em destaque. Cole do documento: links, negrito e marcadores vêm junto.",
+                ) or ""
             st.markdown('<p class="ag-rot">Clientes</p>', unsafe_allow_html=True)
             ex_clis = st.pills("Clientes", CLIS, selection_mode="multi", key=f"ag_ex_clis_{_n}",
                                label_visibility="collapsed")
@@ -795,9 +805,9 @@ def _acoes_do_bloco() -> None:
             _apagar_evento(sid, remover_ex)
             st.session_state[chave_ex] = [e for e in executivo if e["id"] != remover_ex]
             st.session_state["ag_recado"] = "Evento removido."
+            # a caixa de cliente do evento fica no session_state sem uso (o código do evento não se repete);
+            # apagar a chave de um widget que acabou de ser desenhado quebra a rodada seguinte
             _marcado = st.session_state.get(chave_base, {}).pop(remover_ex, None)
-            for _a_ in ag.AREAS:
-                st.session_state.pop(_chave(sid, _a_, remover_ex), None)
             if _marcado:
                 _salvar_selecao(sid, {"itens": [e for e in executivo if e["id"] == remover_ex]},
                                 {remover_ex: _marcado}, {}, _quem())

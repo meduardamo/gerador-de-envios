@@ -584,8 +584,8 @@ def item_executivo(iid: str, dia: str, orgao: str, evento: str, hora: str = "", 
                    descricao: str = "") -> dict:
     """Evento do Poder Executivo no formato dos itens da pauta.
 
-    `descricao` é texto livre (pauta, itens em destaque): uma linha por parágrafo, linha que
-    começa com "-" vira marcador, e link entra como [texto](endereço) ou o endereço solto."""
+    `descricao` vem do editor da página em markdown (pauta, itens em destaque): uma linha por
+    parágrafo, "- " é marcador, "#" é título, **negrito**, *itálico* e [texto](endereço)."""
     hora, link = _limpa(hora), _limpa(link)
     descricao = "\n".join(l.rstrip() for l in str(descricao or "").strip().splitlines())
     return {"id": iid, "dia": dia, "hora": hora, "ordem": _ordem_da_hora(hora), "casa": "EX",
@@ -596,36 +596,66 @@ def item_executivo(iid: str, dia: str, orgao: str, evento: str, hora: str = "", 
 
 # [texto](https://...) ou o endereço solto; o ponto final colado no endereço fica fora do link
 RE_LINK_TEXTO = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)|(https?://[^\s<>()]+)")
-_RE_MARCADOR_LINHA = re.compile(r"^\s*[-–•*]\s+")
+_RE_ENFASE = re.compile(r"\*\*(.+?)\*\*|\*(.+?)\*")
+_ESCAPADOS = {"\\*": "\x00", "\\_": "\x01", "\\[": "\x02", "\\]": "\x03", "\\#": "\x04"}
+_RE_MARCADOR_LINHA = re.compile(r"^\s*[-–•*+]\s+")
+_RE_TITULO_LINHA = re.compile(r"^\s*#{1,6}\s+")
 
 
-def partes_com_links(texto: str) -> list[tuple[str, str]]:
-    """'veja [a pauta](https://x) hoje' -> [('veja ', ''), ('a pauta', 'https://x'), (' hoje', '')]."""
+def _enfase(texto: str, url: str, negrito: bool = False) -> list[tuple[str, str, bool, bool]]:
     out, pos = [], 0
-    for m in RE_LINK_TEXTO.finditer(texto or ""):
+    for m in _RE_ENFASE.finditer(texto):
         if m.start() > pos:
-            out.append((texto[pos:m.start()], ""))
+            out.append((texto[pos:m.start()], url, negrito, False))
         if m.group(1):
-            out.append((m.group(1), m.group(2)))
+            out.append((m.group(1), url, True, False))
         else:
-            url = m.group(3).rstrip(".,;:!?")
-            out.append((url, url))
-            if len(url) < len(m.group(3)):
-                out.append((m.group(3)[len(url):], ""))
+            out.append((m.group(2), url, negrito, True))
         pos = m.end()
-    if pos < len(texto or ""):
-        out.append((texto[pos:], ""))
+    if pos < len(texto):
+        out.append((texto[pos:], url, negrito, False))
     return out
 
 
-def linhas_descricao(texto: str) -> list[tuple[bool, str]]:
-    """Linhas não vazias da descrição: (é marcador, texto sem o marcador)."""
+def partes_formatadas(texto: str, negrito: bool = False) -> list[tuple[str, str, bool, bool]]:
+    """Uma linha em markdown -> trechos (texto, link, negrito, itálico).
+
+    'veja [a pauta](https://x) **hoje**' -> [('veja ', '', F, F), ('a pauta', 'https://x', F, F),
+    (' ', '', F, F), ('hoje', '', T, F)]. Endereço solto também vira link."""
+    out, pos = [], 0
+    texto = texto or ""
+    for esc_, marca in _ESCAPADOS.items():  # o editor escapa * _ [ ] # digitados como texto
+        texto = texto.replace(esc_, marca)
+    for m in RE_LINK_TEXTO.finditer(texto):
+        if m.start() > pos:
+            out += _enfase(texto[pos:m.start()], "", negrito)
+        if m.group(1):
+            out += _enfase(m.group(1), m.group(2), negrito)
+        else:
+            url = m.group(3).rstrip(".,;:!?")
+            out.append((url, url, negrito, False))
+            if len(url) < len(m.group(3)):
+                out.append((m.group(3)[len(url):], "", negrito, False))
+        pos = m.end()
+    if pos < len(texto):
+        out += _enfase(texto[pos:], "", negrito)
+    volta = {v: k[1] for k, v in _ESCAPADOS.items()}
+    return [("".join(volta.get(c, c) for c in t), u, b, i) for t, u, b, i in out if t]
+
+
+def linhas_descricao(texto: str) -> list[tuple[str, str]]:
+    """Linhas não vazias da descrição: (tipo, texto), tipo 'li' (marcador), 'h' (título) ou 'p'."""
     out = []
     for l in str(texto or "").splitlines():
         if not l.strip():
             continue
-        m = _RE_MARCADOR_LINHA.match(l)
-        out.append((bool(m), l[m.end():].strip() if m else l.strip()))
+        m, h = _RE_MARCADOR_LINHA.match(l), _RE_TITULO_LINHA.match(l)
+        if m:
+            out.append(("li", l[m.end():].strip()))
+        elif h:
+            out.append(("h", l[h.end():].strip()))
+        else:
+            out.append(("p", l.strip()))
     return out
 
 
@@ -729,9 +759,10 @@ def _item_xml(d: _Doc, it: dict) -> list[str]:
         out = [d.p(txt)]
     if it.get("descricao"):
         out.append(d.p())
-        for marcador, linha in linhas_descricao(it["descricao"]):
-            runs = "".join(d.link(t, u) if u else d.run(t) for t, u in partes_com_links(linha))
-            out.append(d.bullet(runs, NUM_CONVIDADO) if marcador else d.p(runs))
+        for tipo, linha in linhas_descricao(it["descricao"]):
+            runs = "".join(d.link(t, u, bold=b) if u else d.run(t, F + (B if b else "") + ("<w:i/>" if i else "") + S9)
+                           for t, u, b, i in partes_formatadas(linha, negrito=tipo == "h"))
+            out.append(d.bullet(runs, NUM_CONVIDADO) if tipo == "li" else d.p(runs))
     if it.get("convidados"):
         out += [d.p(), d.negrito("Participantes confirmados:")]
         out += _lista_convidados(d, it["convidados"])
