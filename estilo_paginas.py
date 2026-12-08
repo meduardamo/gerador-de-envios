@@ -25,7 +25,7 @@ footer, #MainMenu {{ display: none !important; }}
 [data-testid="stSidebar"] {{ background: {GELO} !important; border-right: 1px solid {BORDA} !important; }}
 [data-testid="stSidebar"] * {{ font-family: 'Montserrat', sans-serif !important; font-size: 13px !important; }}
 span.material-symbols-rounded, span.material-symbols-outlined, span.material-icons,
-[data-testid="stIconMaterial"], [data-testid="stIconMaterial"] * {{ font-family: 'Material Symbols Rounded', 'Material Symbols Outlined', 'Material Icons' !important;
+[data-testid="stIconMaterial"], [data-testid="stIconMaterial"] *, [data-testid="stToastDynamicIcon"] {{ font-family: 'Material Symbols Rounded', 'Material Symbols Outlined', 'Material Icons' !important;
     letter-spacing: normal !important; text-transform: none !important; }}
 [data-testid="stElementContainer"]:has([data-testid="stMarkdownContainer"] > style:only-child) {{ display: none; }}
 /* logo no topo da barra lateral, acima do menu */
