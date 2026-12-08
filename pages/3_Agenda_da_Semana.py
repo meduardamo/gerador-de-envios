@@ -49,7 +49,9 @@ p.ag-sb { font-size: 12px !important; color: #4A4A4A !important; line-height: 1.
 .st-key-ag_barra p.ag-coleta { font-size: 12.5px; color: #4A4A4A; line-height: 1.5; height: 38px; margin: 0 0 17px !important; display: flex; flex-direction: column; justify-content: center; }
 [data-testid="stMain"] div[data-testid="stForm"]:has(.st-key-ag_salvar_fim) { border: 0 !important; background: transparent !important; padding: 0 !important; }
 .st-key-ag_acoes, .st-key-ag_acoes_fim { gap: 10px !important; }
+/* nome e botões de salvar presos no alto enquanto a lista rola (dia de quarta passa de 50 itens) */
 .st-key-ag_acoes { margin: 2px 0 6px; }
+[data-testid="stLayoutWrapper"]:has(> .st-key-ag_acoes) { position: sticky; top: 0; z-index: 50; background: #F4F3EF; padding: 10px 0 4px; }
 [data-testid="stMain"] .st-key-ag_acoes [data-testid="stTextInput"] > label p { font-size: 0.72rem !important; font-weight: 600 !important; letter-spacing: .04em !important; text-transform: uppercase !important; color: #4E5A6E !important; }
 .st-key-ag_acoes_fim { margin-top: 18px; padding-top: 16px; border-top: 1px solid #DADAD4; }
 div[class*="st-key-ag_casa_"] [data-testid="stExpander"] details { border: 0 !important; background: transparent !important; }
@@ -95,9 +97,10 @@ div[class*="st-key-ag_casa_EX"] [data-testid="stExpander"] summary::before { bac
 [data-testid="stMain"] .st-key-ag_extras div[data-testid="stForm"] { border: 0 !important; padding: 0 !important; background: transparent !important; }
 [data-testid="stMain"] .st-key-ag_extras :is([data-testid="stTextInput"], [data-testid="stTextArea"]) > label p, p.ag-rot { font-size: 0.72rem !important; font-weight: 600 !important; letter-spacing: .04em !important; text-transform: uppercase !important; color: #4E5A6E !important; }
 p.ag-rot { margin: 2px 0 -8px !important; }
-/* o editor nasce dentro do bloco recolhido e mede altura zero; a mínima garante que apareça ao abrir */
+/* o editor nasce dentro do bloco recolhido e mede altura zero; a mínima garante que apareça ao abrir.
+   194 px = barra de botões (54) + caixa de 140; com mais, sobra uma faixa cinza embaixo */
 .st-key-ag_ex_desc_caixa, .st-key-ag_ex_clis_caixa { margin-top: 10px; }
-.st-key-ag_ex_desc_caixa iframe { min-height: 200px !important; border: 1px solid #DADAD4 !important; border-radius: 8px; background: #fff; }
+.st-key-ag_ex_desc_caixa iframe { min-height: 194px !important; border: 1px solid #DADAD4 !important; border-radius: 8px; background: #fff; }
 .st-key-ag_ex_lista { gap: 0 !important; margin-top: 6px; border-top: 1px solid #ECEBE6; }
 div[class*="st-key-ag_ex_ev_"] { padding: 8px 0; border-bottom: 1px solid #ECEBE6; }
 div[class*="st-key-ag_ex_ev_"] [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
@@ -975,8 +978,7 @@ if _gravar_quem is not None:
 # Tudo dentro de um formulário: marcar um cliente não recarrega a página.
 with st.form("ag_form", border=False):
     with st.container(horizontal=True, vertical_alignment="bottom", key="ag_acoes"):
-        st.text_input("Seu nome", key="ag_quem", placeholder="Seu nome", width=200,
-                      label_visibility="collapsed")
+        st.text_input("Seu nome", key="ag_quem", width=200)
         salvar = st.form_submit_button("Salvar seleção", icon=":material/save:", help=AJUDA_SALVAR)
         gerar = st.form_submit_button("Salvar e gerar Word", type="primary", icon=":material/description:",
                                       help=AJUDA_GERAR)

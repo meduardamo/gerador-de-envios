@@ -55,10 +55,19 @@ label:has(input[role="switch"]:checked) > div:first-of-type { background-color: 
 label:has(input[role="switch"]) p { text-transform: none !important; letter-spacing: 0 !important; font-size: 13px !important;
     font-weight: 500 !important; color: #192D4E !important; }
 [data-testid="stFileUploaderDropzone"] { background: #fff !important; border: 1px dashed #B9B5AA !important; border-radius: 8px !important; }
+/* campo de envio em português (o Streamlit só escreve em inglês) */
+[data-testid="stFileUploaderDropzone"] button [data-testid="stMarkdownContainer"] p { font-size: 0 !important; }
+[data-testid="stFileUploaderDropzone"] button [data-testid="stMarkdownContainer"] p::after { content: "Enviar arquivo"; font-size: 14px; }
+[data-testid="stFileUploaderDropzoneInstructions"] span { font-size: 0 !important; }
+[data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "Arraste aqui ou clique · até 200 MB"; font-size: 13px; }
+.st-key-sint_div_arq [data-testid="stFileUploaderDropzoneInstructions"] span::after, div[class*="st-key-sint_div_arq_"] [data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "Arraste aqui ou clique · Word ou PDF, até 200 MB"; }
+div[class*="st-key-xls_"] [data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "Arraste aqui ou clique · XLS ou XLSX, até 200 MB"; }
 
 /* cabeçalho */
 .st-key-sx_barra { align-items: flex-end; gap: 28px !important; margin-bottom: 6px; }
-.sx-periodo { font-size: 15px; font-weight: 700; color: #192D4E; padding-bottom: 7px; white-space: nowrap; }
+/* data por extenso no meio da altura da caixa de Semana (o -16px do markdown é compensado) */
+.sx-periodo { font-size: 15px; font-weight: 700; color: #192D4E; white-space: nowrap; height: 36px; margin-bottom: 17px; display: flex; align-items: center; }
+.st-key-sx_barra [data-testid="stElementContainer"]:has([data-testid="stCheckbox"]) { margin-bottom: 6px; }
 
 /* régua das três etapas */
 .eg-etapas { display: grid; grid-template-columns: repeat(3, 1fr); background: #fff; border: 1px solid #DADAD4; border-radius: 8px; margin: 10px 0 4px; }
