@@ -96,7 +96,7 @@ div[class*="st-key-ag_casa_EX"] [data-testid="stExpander"] summary::before { bac
 [data-testid="stMain"] .st-key-ag_extras :is([data-testid="stTextInput"], [data-testid="stTextArea"]) > label p, p.ag-rot { font-size: 0.72rem !important; font-weight: 600 !important; letter-spacing: .04em !important; text-transform: uppercase !important; color: #4E5A6E !important; }
 p.ag-rot { margin: 2px 0 -8px !important; }
 /* o editor nasce dentro do bloco recolhido e mede altura zero; a mínima garante que apareça ao abrir */
-.st-key-ag_ex_desc_caixa { margin-top: 10px; }
+.st-key-ag_ex_desc_caixa, .st-key-ag_ex_clis_caixa { margin-top: 10px; }
 .st-key-ag_ex_desc_caixa iframe { min-height: 200px !important; border: 1px solid #DADAD4 !important; border-radius: 8px; background: #fff; }
 .st-key-ag_ex_lista { gap: 0 !important; margin-top: 6px; border-top: 1px solid #ECEBE6; }
 div[class*="st-key-ag_ex_ev_"] { padding: 8px 0; border-bottom: 1px solid #ECEBE6; }
@@ -751,8 +751,9 @@ with st.container(key="ag_extras"):
                     placeholder="Pauta ou itens em destaque. Cole do documento: links, negrito e marcadores vêm junto.",
                 ) or ""
             st.markdown('<p class="ag-rot">Clientes</p>', unsafe_allow_html=True)
-            ex_clis = st.pills("Clientes", CLIS, selection_mode="multi", key=f"ag_ex_clis_{_n}",
-                               label_visibility="collapsed")
+            with st.container(key="ag_ex_clis_caixa"):
+                ex_clis = st.pills("Clientes", CLIS, selection_mode="multi", key=f"ag_ex_clis_{_n}",
+                                   label_visibility="collapsed")
             incluir_ex = st.form_submit_button("Incluir evento", icon=":material/add:")
         remover_ex = ""
         if executivo:
