@@ -987,7 +987,7 @@ with st.form("ag_form", border=False):
         vazio("Nenhum item para mostrar. Limpe a busca e o filtro de comissões ou desligue a chave de "
               "itens novos para ver a pauta completa.")
     else:
-        abas = st.tabs([f"{_dia_extenso(d)}: {sum(1 for i in visiveis if i['dia'] == d)}" for d in dias_vis])
+        abas = st.tabs([f"{ag.DIAS_SEMANA[dt.date.fromisoformat(d).weekday()]} {dt.date.fromisoformat(d):%d/%m} ({sum(1 for i in visiveis if i['dia'] == d)})" for d in dias_vis])
         for aba, dia in zip(abas, dias_vis):
             with aba:
                 do_dia = [i for i in visiveis if i["dia"] == dia]
