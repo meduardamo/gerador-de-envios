@@ -3,7 +3,7 @@
 A coleta usa só as APIs de dados abertos das duas Casas. Cada item da pauta vira
 um dict no formato que a página de seleção e o gerador de Word entendem:
 
-    id, dia (iso), hora ("14h", "10h30"), ordem ("HH:MM"), casa ("CD"|"SF"),
+    id, dia (iso), hora ("14h", "10h30"), ordem ("HH:MM"), casa ("CD"|"SF"|"EX"),
     colegiado, reuniaoLink, tipo ("materia"|"audiencia"|"evento"), rotulo,
     titulo, tituloLink, ementa, autor, relator, parecer, parecerLink, convidados,
     situacao ("Cancelada"|"Adiada", só quando a reunião não vai acontecer)
@@ -13,6 +13,10 @@ para votar. Quem decide o que é relevante é quem marca os clientes na página.
 Reunião cancelada também entra, marcada, para a equipe saber se o cliente perguntar;
 ela não vai para o Word. Em requerimento de audiência, os convidados saem do texto
 do requerimento (PDF).
+
+O Poder Executivo não tem coleta: a equipe inclui os eventos na página (`item_executivo`)
+e eles seguem como item da pauta, com casa "EX". O texto de abertura da semana também é
+escrito na página e entra no Word antes da tabela.
 """
 from __future__ import annotations
 
@@ -567,6 +571,33 @@ def coletar_semana(ini: dt.date, fim: dt.date) -> dict:
     return {"periodo": periodo_extenso(ini, fim), "dias": dias, "itens": itens, "erros": erros}
 
 
+# ─── Poder Executivo (incluído pela equipe) ──────────────────────────────────
+def _ordem_da_hora(hora: str) -> str:
+    """'14h', '9h30', '14h às 18h', '14:00' -> 'HH:MM' da primeira hora; sem hora vai para o fim do dia."""
+    m = re.search(r"(\d{1,2})\s*(?:h|:)\s*(\d{2})?", hora or "", re.I)
+    if not m or int(m.group(1)) > 23:
+        return "99:99"
+    return f"{int(m.group(1)):02d}:{m.group(2) or '00'}"
+
+
+def item_executivo(iid: str, dia: str, orgao: str, evento: str, hora: str = "", link: str = "") -> dict:
+    """Evento do Poder Executivo no formato dos itens da pauta."""
+    hora, link = _limpa(hora), _limpa(link)
+    return {"id": iid, "dia": dia, "hora": hora, "ordem": _ordem_da_hora(hora), "casa": "EX",
+            "colegiado": _limpa(orgao), "reuniaoLink": link, "reuniao": "", "rotulo": "",
+            "tipo": "evento", "titulo": _limpa(evento), "tituloLink": link, "ementa": ""}
+
+
+def nome_orgao(item: dict) -> str:
+    """Nome do colegiado para mostrar; o órgão do Executivo fica como a equipe escreveu."""
+    return item.get("colegiado", "") if item.get("casa") == "EX" else nome_colegiado(item.get("colegiado", ""))
+
+
+def paragrafos(texto: str) -> list[str]:
+    """Texto colado na página -> um parágrafo por linha não vazia."""
+    return [" ".join(l.split()) for l in str(texto or "").splitlines() if l.strip()]
+
+
 # ─── Word ────────────────────────────────────────────────────────────────────
 # Segue o modelo "Modelo - AGENDA SEMANAL - Saúde.docx" (out/2026): tabela com uma
 # faixa vinho por dia; dentro, Casa, colegiado, tipo da reunião com a hora e as
@@ -691,14 +722,14 @@ def _tabela(d: _Doc, modelo_doc: str, dias: list[str], itens: list[dict]) -> str
                 continue
             grupos: dict[tuple, list] = {}
             for i in do_dia:
-                grupos.setdefault((i.get("ordem", ""), i["reuniaoLink"]), []).append(i)
+                grupos.setdefault((i.get("ordem", ""), i["reuniaoLink"] or i["id"]), []).append(i)
             colegiado_ant = None
             for k, (_, gi) in enumerate(sorted(grupos.items(), key=lambda kv: kv[0])):
                 g = gi[0]
                 if k:
                     body.append(_Doc.p())
                 if g["colegiado"] != colegiado_ant:
-                    body += [d.negrito(nome_colegiado(g["colegiado"])), _Doc.p()]
+                    body += [d.negrito(nome_orgao(g)), _Doc.p()]
                     colegiado_ant = g["colegiado"]
                 reuniao = g.get("reuniao") or g.get("rotulo") or ""
                 hora = g.get("hora") or ""
@@ -773,7 +804,18 @@ def novos_desde_segunda(semana: dict) -> set[str]:
     return {i["id"] for i in semana["itens"] if i["id"] not in foto and not i.get("situacao")}
 
 
-def gerar_docx(modelo: bytes, cliente: str, periodo: str, dias: list[str], itens: list[dict]) -> bytes:
+def _abertura_xml(texto: str) -> str:
+    """Parágrafos do texto de abertura, na mesma margem do título, e uma linha em branco antes da tabela."""
+    ppr = ('<w:spacing w:after="160" w:line="259" w:lineRule="auto"/>'
+           '<w:ind w:left="-708.6614173228347" w:right="-40.8661417322827" w:firstLine="0"/><w:jc w:val="both"/>')
+    s10 = '<w:sz w:val="20"/><w:szCs w:val="20"/>'
+    ps = [f'<w:p><w:pPr>{ppr}<w:rPr>{F}{s10}</w:rPr></w:pPr>{_Doc.run(t, F + s10)}</w:p>' for t in paragrafos(texto)]
+    branco = ppr.replace('w:after="160"', 'w:after="0"')
+    return "".join(ps) + (f'<w:p><w:pPr>{branco}<w:rPr>{F}{s10}</w:rPr></w:pPr></w:p>' if ps else "")
+
+
+def gerar_docx(modelo: bytes, cliente: str, periodo: str, dias: list[str], itens: list[dict],
+               abertura: str = "") -> bytes:
     zin = zipfile.ZipFile(io.BytesIO(modelo))
     doc = zin.read("word/document.xml").decode("utf8")
     rels = zin.read("word/_rels/document.xml.rels").decode("utf8")
@@ -785,7 +827,7 @@ def gerar_docx(modelo: bytes, cliente: str, periodo: str, dias: list[str], itens
     novo = re.sub(r"(<w:t(?: [^>]*)?>)[^<]*\|[^<]*(</w:t>)", lambda m: m.group(1) + titulo + m.group(2),
                   doc[:corte], count=1) + doc[corte:]
     tbl = _tabela(d, doc, dias, itens)
-    novo = re.sub(r"<w:tbl>.*</w:tbl>", lambda m: tbl, novo, count=1, flags=re.S)
+    novo = re.sub(r"<w:tbl>.*</w:tbl>", lambda m: _abertura_xml(abertura) + tbl, novo, count=1, flags=re.S)
     extra = "".join(f'<Relationship Id="{r}" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
                     f'relationships/hyperlink" Target="{escape(u, {chr(34): "&quot;"})}" TargetMode="External"/>'
                     for r, u in d.rels)
@@ -804,11 +846,13 @@ def gerar_docx(modelo: bytes, cliente: str, periodo: str, dias: list[str], itens
 
 def gerar_pacote(modelo: bytes, semana: dict, selecao: dict[str, list[str]],
                  so_ids: set[str] | None = None, atualizacao: str = "",
-                 clientes: list[str] | None = None) -> tuple[bytes, dict[str, bytes], dict[str, int]]:
+                 clientes: list[str] | None = None,
+                 abertura: str = "") -> tuple[bytes, dict[str, bytes], dict[str, int]]:
     """Um .docx por cliente que tenha ao menos um item marcado, soltos e num zip.
 
     Com `so_ids` (atualização de terça), entram só esses itens e só os dias que têm algum deles.
     Com `clientes`, só esses (a área de quem gerou).
+    `abertura` é o texto que abre o Word de todos eles; o arquivo de atualização sai sem ele.
     """
     contagem, arquivos = {}, {}
     buf = io.BytesIO()
@@ -821,7 +865,7 @@ def gerar_pacote(modelo: bytes, semana: dict, selecao: dict[str, list[str]],
             dias = [d for d in semana["dias"] if any(i["dia"] == d for i in itens)] if so_ids is not None else semana["dias"]
             nome = nome_arquivo(cli, semana["dias"], atualizacao)
             arquivos[nome] = gerar_docx(modelo, cli, semana["periodo"] + (" | Atualização" if atualizacao else ""),
-                                        dias, itens)
+                                        dias, itens, abertura="" if atualizacao else abertura)
             contagem[cli] = len(itens)
             z.writestr(nome, arquivos[nome])
     return buf.getvalue(), arquivos, contagem

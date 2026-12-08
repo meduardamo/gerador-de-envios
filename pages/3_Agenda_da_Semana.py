@@ -5,6 +5,7 @@ import html as _html
 import json
 import os
 import unicodedata
+import uuid
 from pathlib import Path
 from urllib.parse import unquote
 from zoneinfo import ZoneInfo
@@ -85,6 +86,18 @@ p.ag-conv { font-size: 12px !important; color: #6A6A66 !important; margin: 4px 0
 .ag-fora .ag-tit a, .ag-fora .ag-tit { text-decoration: line-through !important; }
 p.ag-nota { font-size: 12px !important; color: #962E4D !important; font-weight: 600; margin: 4px 0 0 !important; text-align: right; }
 .ag-fio { border-bottom: 1px solid #ECEBE6; margin: 6px 0 4px; }
+div[class*="st-key-ag_casa_EX"] [data-testid="stExpander"] summary::before { background: #E8A600; }
+.st-key-ag_extras { gap: 8px !important; margin: 2px 0 14px; }
+.st-key-ag_extras [data-testid="stExpander"] summary p span { font-size: 12.5px; font-weight: 400; color: #6B6B6B !important; margin-left: 2px; }
+[data-testid="stMain"] .st-key-ag_extras div[data-testid="stForm"] { border: 0 !important; padding: 0 !important; background: transparent !important; }
+[data-testid="stMain"] .st-key-ag_extras [data-testid="stTextInput"] > label p, p.ag-rot { font-size: 0.72rem !important; font-weight: 600 !important; letter-spacing: .04em !important; text-transform: uppercase !important; color: #4E5A6E !important; }
+p.ag-rot { margin: 2px 0 -8px !important; }
+.st-key-ag_ex_lista { gap: 0 !important; margin-top: 6px; border-top: 1px solid #ECEBE6; }
+div[class*="st-key-ag_ex_ev_"] { padding: 8px 0; border-bottom: 1px solid #ECEBE6; }
+div[class*="st-key-ag_ex_ev_"] [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
+p.ag-ex-ev { font-size: 13px !important; color: #3A3A3A !important; margin: 0 !important; line-height: 1.5 !important; }
+p.ag-ex-ev b { color: #192D4E; font-weight: 700; }
+p.ag-ex-ev span { color: #6A6A66; }
 p.ag-aviso { font-size: 13px !important; font-weight: 600; color: #962E4D !important; margin: -6px 0 8px !important; line-height: 1.5 !important; }
 </style>""", unsafe_allow_html=True)
 
@@ -111,6 +124,9 @@ GITHUB_TOKEN = (st.secrets.get("AGENDA_GITHUB_TOKEN") or os.getenv("AGENDA_GITHU
 # Uma linha por item marcado: Semana | Item | Dia | Colegiado | Proposição ou evento |
 # Clientes | Salvo por | Salvo em. Várias pessoas marcam a mesma semana, então cada
 # salvamento grava só os itens que aquela pessoa mudou, por cima do que está na planilha.
+# A mesma planilha guarda o que a equipe escreve: os eventos do Poder Executivo (aba
+# "Executivo", uma linha por evento) e o texto de abertura (aba "Texto de abertura",
+# uma linha por semana e área).
 
 def _carregar_google_creds_dict():
     if "GOOGLE_SHEETS_CREDS" in st.secrets:
@@ -196,7 +212,7 @@ def _salvar_selecao(sid: str, semana: dict, base: dict, atual: dict, quem: str) 
         salvo[iid] = final
         it = por_id.get(iid, {})
         dia = dt.date.fromisoformat(it["dia"]).strftime("%d/%m/%Y") if it.get("dia") else ""
-        linha = [sid, iid, dia, ag.nome_colegiado(it.get("colegiado", "")), it.get("titulo", ""),
+        linha = [sid, iid, dia, ag.nome_orgao(it), it.get("titulo", ""),
                  ", ".join(c for c in ag.CLIENTES if c in final), quem, agora]
         historico.append(linha[:5] + [_ord(anterior), _ord(final), _ord(depois - antes), _ord(antes - depois),
                                       quem, agora])
@@ -222,6 +238,113 @@ def _salvar_selecao(sid: str, semana: dict, base: dict, atual: dict, quem: str) 
         except Exception:
             pass  # o histórico não pode impedir a seleção de ser salva
     return {k: [c for c in ag.CLIENTES if c in v] for k, v in salvo.items() if v}, desmarcados
+
+
+# ========= PODER EXECUTIVO E TEXTO DE ABERTURA (escritos pela equipe) =========
+EXECUTIVO_ABA = "Executivo"
+ABERTURA_ABA = "Texto de abertura"
+ABAS_EQUIPE = {
+    EXECUTIVO_ABA: (["Semana", "Item", "Dia", "Órgão", "Evento", "Hora", "Link", "Incluído por", "Incluído em"],
+                    [95, 120, 95, 280, 380, 90, 240, 170, 130], "WRAP"),
+    # o texto é longo: a célula corta em vez de quebrar, para a linha não ficar com a altura do texto
+    ABERTURA_ABA: (["Semana", "Área", "Texto", "Salvo por", "Salvo em"], [95, 150, 380, 170, 130], "CLIP"),
+}
+
+
+def _rgb(cor: str) -> dict:
+    return {k: int(cor[i:i + 2], 16) / 255 for k, i in (("red", 1), ("green", 3), ("blue", 5))}
+
+
+@st.cache_resource
+def _aba_equipe(nome: str):
+    """Aba da planilha da Agenda; se ainda não existe, nasce com o cabeçalho e uma linha de corpo já formatada."""
+    planilha = _aba_selecao().spreadsheet
+    try:
+        return planilha.worksheet(nome)
+    except gspread.WorksheetNotFound:
+        pass
+    cab, larguras, quebra = ABAS_EQUIPE[nome]
+    ws = planilha.add_worksheet(nome, rows=2, cols=len(cab))
+    ws.update([cab], "A1", value_input_option="RAW")
+    try:
+        def celulas(linha: int, fundo: str, texto: str, negrito: bool, quebra_: str) -> dict:
+            return {"repeatCell": {
+                "range": {"sheetId": ws.id, "startRowIndex": linha, "endRowIndex": linha + 1},
+                "cell": {"userEnteredFormat": {
+                    "backgroundColor": _rgb(fundo), "verticalAlignment": "MIDDLE", "wrapStrategy": quebra_,
+                    "textFormat": {"fontFamily": "Montserrat", "fontSize": 10, "bold": negrito,
+                                   "foregroundColor": _rgb(texto)}}},
+                "fields": "userEnteredFormat(backgroundColor,verticalAlignment,wrapStrategy,textFormat)"}}
+        planilha.batch_update({"requests": [
+            celulas(0, "#192D4E", "#FFFFFF", True, "WRAP"),
+            celulas(1, "#F4F3EF", "#1F1F1F", False, quebra),
+            {"updateSheetProperties": {"properties": {"sheetId": ws.id, "gridProperties": {"frozenRowCount": 1}},
+                                       "fields": "gridProperties.frozenRowCount"}},
+        ] + [{"updateDimensionProperties": {
+            "range": {"sheetId": ws.id, "dimension": "COLUMNS", "startIndex": i, "endIndex": i + 1},
+            "properties": {"pixelSize": px}, "fields": "pixelSize"}} for i, px in enumerate(larguras)]})
+    except Exception:
+        pass  # a aba sem formato funciona igual
+    return ws
+
+
+def _agora_txt() -> str:
+    return dt.datetime.now(ZoneInfo("America/Recife")).strftime("%d/%m/%Y %H:%M")
+
+
+def _ler_executivo(sid: str) -> list[dict]:
+    eventos = []
+    for linha in _aba_equipe(EXECUTIVO_ABA).get_all_values()[1:]:
+        linha = (linha + [""] * 9)[:9]
+        if linha[0] != sid or not linha[1]:
+            continue
+        try:
+            dia = dt.datetime.strptime(linha[2], "%d/%m/%Y").date().isoformat()
+        except ValueError:
+            continue
+        eventos.append(ag.item_executivo(linha[1], dia, linha[3], linha[4], linha[5], linha[6]))
+    return sorted(eventos, key=lambda e: (e["dia"], e["ordem"]))
+
+
+def _gravar_evento(sid: str, ev: dict, quem: str) -> None:
+    dia = dt.date.fromisoformat(ev["dia"]).strftime("%d/%m/%Y")
+    _aba_equipe(EXECUTIVO_ABA).append_rows(
+        [[sid, ev["id"], dia, ev["colegiado"], ev["titulo"], ev["hora"], ev["reuniaoLink"], quem, _agora_txt()]],
+        value_input_option="RAW")
+
+
+def _apagar_evento(sid: str, iid: str) -> None:
+    ws = _aba_equipe(EXECUTIVO_ABA)
+    valores = ws.get_all_values()
+    for n, linha in enumerate(valores[1:], start=2):
+        if (linha + ["", ""])[:2] == [sid, iid]:
+            # a última linha de dados é esvaziada em vez de apagada: é dela que a próxima herda o formato
+            if len(valores) <= 2:
+                ws.batch_clear([f"A{n}:I{n}"])
+            else:
+                ws.delete_rows(n)
+            return
+
+
+def _ler_abertura(sid: str, area: str) -> tuple[str, str, str]:
+    """(texto, salvo por, salvo em) da semana e da área; vazio se ninguém salvou."""
+    for linha in _aba_equipe(ABERTURA_ABA).get_all_values()[1:]:
+        linha = (linha + [""] * 5)[:5]
+        if linha[:2] == [sid, area]:
+            return linha[2], linha[3], linha[4]
+    return "", "", ""
+
+
+def _gravar_abertura(sid: str, area: str, texto: str, quem: str) -> tuple[str, str, str]:
+    ws = _aba_equipe(ABERTURA_ABA)
+    registro = [sid, area, texto, quem, _agora_txt()]
+    for n, linha in enumerate(ws.get_all_values()[1:], start=2):
+        if (linha + ["", ""])[:2] == [sid, area]:
+            ws.update([registro], f"A{n}:E{n}", value_input_option="RAW")
+            break
+    else:
+        ws.append_rows([registro], value_input_option="RAW")
+    return texto, quem, registro[4]
 
 
 # A caixa de cada item tem uma chave por área: ao trocar de área, a caixa da outra
@@ -365,7 +488,8 @@ def _plural(n: int, um: str, varios: str) -> str:
 
 # ========= MAIN =========
 cabecalho("Agenda da Semana",
-          "Pauta da Câmara e do Senado: marque os clientes de cada item e gere a agenda em Word, um arquivo por cliente.")
+          "Pauta da Câmara e do Senado, eventos do Poder Executivo e texto de abertura: marque os clientes de cada item "
+          "e gere a agenda em Word, um arquivo por cliente.")
 
 AREAS = list(ag.AREAS)
 # ?area=educacao no endereço abre direto na área (para cada equipe salvar o seu link)
@@ -421,11 +545,34 @@ if (sid == _corrente and sid not in vivas and _agora.weekday() <= 2 and _agora.t
     st.warning("A coleta automática de hoje ainda não chegou. Clique em Buscar pauta de novo, na barra "
                "lateral: a pauta é buscada na hora e fica salva para toda a equipe.")
 
-itens = semana["itens"]
-if not itens:
-    vazio("A pauta desta semana ainda não foi publicada pela Câmara e pelo Senado. "
-          "Tente Buscar pauta de novo, na barra lateral, mais tarde.")
-    st.stop()
+# O que a equipe escreveu para a semana: eventos do Poder Executivo (entram na pauta como item,
+# com as mesmas caixas de cliente) e o texto de abertura da área. Lidos da planilha uma vez por
+# sessão e de novo em Ver seleção da equipe.
+pauta = semana["itens"]
+chave_ex = f"ag_ex_{sid}"
+chave_ab_salva = f"ag_ab_salva_{sid}_{area}"
+chave_ab = f"ag_ab_{sid}_{area}"
+if chave_ex not in st.session_state or recarregar or atualizar:
+    try:
+        st.session_state[chave_ex] = _ler_executivo(sid)
+    except Exception as e:
+        st.session_state.setdefault(chave_ex, [])
+        st.warning(f"Não consegui ler os eventos do Poder Executivo ({e}). "
+                   "Use Ver seleção da equipe, na barra lateral, para tentar de novo.")
+if chave_ab_salva not in st.session_state or recarregar or atualizar:
+    try:
+        st.session_state[chave_ab_salva] = _ler_abertura(sid, area)
+        st.session_state[chave_ab] = st.session_state[chave_ab_salva][0]
+    except Exception as e:
+        st.session_state.setdefault(chave_ab_salva, ("", "", ""))
+        st.warning(f"Não consegui ler o texto de abertura ({e}). "
+                   "Use Ver seleção da equipe, na barra lateral, para tentar de novo.")
+# o Streamlit esquece o valor da caixa que não foi desenhada (outra área, outra semana): volta o texto salvo
+if chave_ab not in st.session_state:
+    st.session_state[chave_ab] = st.session_state[chave_ab_salva][0]
+executivo = st.session_state[chave_ex]
+itens = pauta + executivo
+semana_toda = {**semana, "itens": itens}
 
 # As escolhas nascem com a seleção salva. Depois de salvar, a página recarrega com a
 # seleção mesclada (ag_aplicar), porque widget já desenhado não aceita valor novo.
@@ -481,7 +628,8 @@ pacote_pronto = bool(st.session_state.get("ag_pacote")) and st.session_state["ag
 
 
 resumo(
-    [(len(itens), "item na pauta" if len(itens) == 1 else "itens na pauta")]
+    [(len(pauta), "item na pauta" if len(pauta) == 1 else "itens na pauta")]
+    + ([(len(executivo), "evento do Executivo" if len(executivo) == 1 else "eventos do Executivo")] if executivo else [])
     + ([(fora, "cancelado ou adiado" if fora == 1 else "cancelados ou adiados", True)] if fora else [])
     + ([(len(novos), "novo desde segunda" if len(novos) == 1 else "novos desde segunda")] if novos else [])
     + [(n_marc, "marcado" if n_marc == 1 else "marcados")]
@@ -530,6 +678,120 @@ if pacote_pronto:
                                     help=f"{_plural(n, 'item', 'itens')} no Word de {cli}")
 
 
+# ── texto de abertura e Poder Executivo ──────────────────────────────────────
+def _quem() -> str:
+    login = st.session_state.get("name") or st.session_state.get("username") or ""
+    nome = (st.session_state.get("ag_quem") or "").strip()
+    return f"{login} ({nome})" if nome else login
+
+
+def _recarregar(aberto: str) -> None:
+    """Recarrega a página depois de uma ação daqui, com o bloco usado ainda aberto."""
+    st.session_state["ag_extra_aberto"] = aberto
+    st.session_state.pop("ag_pacote", None)
+    st.rerun()
+
+
+for _tipo, _msg in st.session_state.pop("ag_msg_extra", []):
+    getattr(st, _tipo)(_msg)
+_recado = st.session_state.pop("ag_recado", "")
+if _recado:
+    st.toast(_recado, icon=":material/check:")
+_aberto = st.session_state.pop("ag_extra_aberto", "")
+ab_texto, ab_por, ab_em = st.session_state[chave_ab_salva]
+
+with st.container(key="ag_extras"):
+    _estado_ab = f"salvo em {ab_em[:5]} às {ab_em[-5:]}" if ab_texto.strip() and ab_em else "sem texto"
+    with st.expander(f"Texto de abertura :gray[{_estado_ab}]", expanded=_aberto == "abertura"):
+        explica(f"Abre o Word de todos os clientes de {area}, antes da pauta. Cada linha vira um parágrafo.")
+        st.text_area("Texto de abertura", key=chave_ab, height=280, label_visibility="collapsed",
+                     placeholder="Cole aqui o texto de abertura da semana.")
+        with st.container(horizontal=True, vertical_alignment="center"):
+            salvar_ab = st.button("Salvar texto", icon=":material/save:", key="ag_ab_salvar")
+            if ab_texto.strip() and ab_por:
+                explica(f"Última versão salva por {ab_por}.")
+    with st.expander(f"Poder Executivo :gray[{_plural(len(executivo), 'evento', 'eventos') if executivo else 'sem evento'}]",
+                     expanded=_aberto == "executivo"):
+        explica("O evento incluído aqui aparece na pauta do dia, em Poder Executivo, e entra no Word dos clientes marcados.")
+        _n = st.session_state.setdefault("ag_ex_n", 0)  # muda a cada evento incluído, para os campos voltarem vazios
+        with st.form("ag_ex_form", border=False):
+            c_dia, c_hora, c_orgao = st.columns([1.2, 1, 2.6])
+            ex_dia = c_dia.selectbox("Dia", semana["dias"], format_func=_dia_extenso, key=f"ag_ex_dia_{_n}")
+            ex_hora = c_hora.text_input("Hora (opcional)", key=f"ag_ex_hora_{_n}", placeholder="14h")
+            ex_orgao = c_orgao.text_input("Órgão", key=f"ag_ex_orgao_{_n}", placeholder="Ministério da Saúde")
+            c_evento, c_link = st.columns([2.2, 1.6])
+            ex_evento = c_evento.text_input("Evento", key=f"ag_ex_evento_{_n}", placeholder="Nome do evento")
+            ex_link = c_link.text_input("Link (opcional)", key=f"ag_ex_link_{_n}", placeholder="https://")
+            st.markdown('<p class="ag-rot">Clientes</p>', unsafe_allow_html=True)
+            ex_clis = st.pills("Clientes", CLIS, selection_mode="multi", key=f"ag_ex_clis_{_n}",
+                               label_visibility="collapsed")
+            incluir_ex = st.form_submit_button("Incluir evento", icon=":material/add:")
+        remover_ex = ""
+        if executivo:
+            with st.container(key="ag_ex_lista"):
+                for ev in executivo:
+                    with st.container(key=f"ag_ex_ev_{ev['id']}"):
+                        c_txt, c_rm = st.columns([7, 1], vertical_alignment="center")
+                        _quando_ev = " · ".join(x for x in (_dia_extenso(ev["dia"]), ev["hora"]) if x)
+                        c_txt.markdown(f'<p class="ag-ex-ev"><span>{esc(_quando_ev)}</span> · <b>{esc(ev["colegiado"])}</b>'
+                                       f' · {_a(ev["titulo"], ev["tituloLink"])}</p>', unsafe_allow_html=True)
+                        if c_rm.button("Remover", icon=":material/delete:", key=f"ag_ex_rm_{ev['id']}", width="stretch"):
+                            remover_ex = ev["id"]
+
+def _acoes_do_bloco() -> None:
+    """Salvar texto, incluir e remover evento. Roda no fim da página, depois de tudo desenhado:
+    um st.rerun() no meio faz o Streamlit esquecer a busca, o filtro e as marcações ainda não
+    salvas das caixas que ficam para baixo."""
+    if salvar_ab:
+        try:
+            st.session_state[chave_ab_salva] = _gravar_abertura(sid, area, st.session_state.get(chave_ab, "").strip(), _quem())
+            st.session_state["ag_recado"] = "Texto de abertura salvo."
+        except Exception as e:
+            st.session_state["ag_msg_extra"] = [("error", f"Não consegui salvar o texto de abertura ({e}). "
+                                                 "Tente de novo em alguns minutos.")]
+        _recarregar("abertura")
+
+    if incluir_ex:
+        if not ex_orgao.strip() or not ex_evento.strip():
+            st.session_state["ag_msg_extra"] = [("warning", "Preencha o órgão e o evento para incluir.")]
+            _recarregar("executivo")
+        novo = ag.item_executivo(f"EX-{uuid.uuid4().hex[:10]}", ex_dia, ex_orgao, ex_evento, ex_hora, ex_link)
+        try:
+            _gravar_evento(sid, novo, _quem())
+            st.session_state[chave_ex] = sorted(executivo + [novo], key=lambda e: (e["dia"], e["ordem"]))
+            st.session_state["ag_ex_n"] = _n + 1
+            st.session_state["ag_recado"] = "Evento incluído."
+            if ex_clis:
+                # só este item entra na seleção da sessão: o resto da tela continua como a pessoa deixou
+                salva, _ = _salvar_selecao(sid, {"itens": [novo]}, {}, {novo["id"]: list(ex_clis)}, _quem())
+                st.session_state.setdefault(chave_base, {})[novo["id"]] = salva.get(novo["id"], list(ex_clis))
+        except Exception as e:
+            st.session_state["ag_msg_extra"] = [("error", f"Não consegui salvar o evento ({e}). Tente de novo em alguns minutos.")]
+        _recarregar("executivo")
+
+    if remover_ex:
+        try:
+            _apagar_evento(sid, remover_ex)
+            st.session_state[chave_ex] = [e for e in executivo if e["id"] != remover_ex]
+            st.session_state["ag_recado"] = "Evento removido."
+            _marcado = st.session_state.get(chave_base, {}).pop(remover_ex, None)
+            for _a_ in ag.AREAS:
+                st.session_state.pop(_chave(sid, _a_, remover_ex), None)
+            if _marcado:
+                _salvar_selecao(sid, {"itens": [e for e in executivo if e["id"] == remover_ex]},
+                                {remover_ex: _marcado}, {}, _quem())
+        except Exception as e:
+            st.session_state["ag_msg_extra"] = [("error", f"Não consegui remover o evento ({e}). Tente de novo em alguns minutos.")]
+        _recarregar("executivo")
+
+
+if not itens:
+    vazio("A pauta desta semana ainda não foi publicada pela Câmara e pelo Senado. "
+          "Tente Buscar pauta de novo, na barra lateral, mais tarde.")
+    _acoes_do_bloco()
+    st.stop()
+
+
 # ── seleção ──────────────────────────────────────────────────────────────────
 def _item(it: dict, fio: bool) -> None:
     texto, escolha = st.columns([1.15, 1], gap="large", vertical_alignment="top")
@@ -561,7 +823,7 @@ def _item(it: dict, fio: bool) -> None:
         st.markdown('<div class="ag-fio"></div>', unsafe_allow_html=True)
 
 
-COR_CASA = {"CD": MARINHO, "SF": VINHO}
+COR_CASA = {"CD": MARINHO, "SF": VINHO, "EX": "#E8A600"}
 
 AJUDA_SALVAR = ("Marcar um cliente não grava nada. Salvar seleção grava só o que você mudou, por cima do que "
                 "o resto da equipe já salvou, e registra no histórico.")
@@ -573,21 +835,21 @@ so_novos = bool(novos) and bool(st.session_state.get(f"ag_so_novos_{sid}"))
 
 # ── filtro por comissão (só a tela; o Word continua com tudo o que está marcado) ──
 def _comissao(it: dict) -> str:
-    nome = ag.nome_colegiado(it["colegiado"])
+    nome = ag.nome_orgao(it)
     if len(nome) > 80:  # comissão especial traz a ementa inteira no nome; fica o começo e a sigla
         sigla = nome[nome.rfind(" ("):] if nome.endswith(")") else ""
         nome = nome[:70].rsplit(" ", 1)[0] + "…" + sigla
     return f'{nome} · {"Câmara" if it["casa"] == "CD" else "Senado"}'
 
 
-comissoes = sorted({_comissao(i) for i in itens if not so_novos or i["id"] in novos},
+comissoes = sorted({_comissao(i) for i in pauta if not so_novos or i["id"] in novos},
                    key=lambda c: (c.rsplit(" · ", 1)[1] != "Câmara", c.startswith("Plenário"), c))
 filtro_key = f"ag_comissoes_{sid}_{area}"
 if filtro_key in st.session_state:  # comissão que sumiu da pauta (ou da chave de novos) sai do filtro
     st.session_state[filtro_key] = [c for c in st.session_state[filtro_key] if c in comissoes]
 else:  # a página abre com as comissões da área e os Plenários
     st.session_state[filtro_key] = sorted(
-        {_comissao(i) for i in itens if ag.comissao_da_area(i["casa"], i["colegiado"], area)} & set(comissoes),
+        {_comissao(i) for i in pauta if ag.comissao_da_area(i["casa"], i["colegiado"], area)} & set(comissoes),
         key=comissoes.index)
 
 
@@ -598,7 +860,7 @@ def _sem_acento(t: str) -> str:
 
 def _texto_item(it: dict) -> str:
     partes = [it.get(k) or "" for k in ("titulo", "ementa", "autor", "relator", "rotulo", "reuniao")]
-    return _sem_acento(" ".join(partes + [ag.nome_colegiado(it["colegiado"])] + list(it.get("convidados") or [])))
+    return _sem_acento(" ".join(partes + [ag.nome_orgao(it)] + list(it.get("convidados") or [])))
 
 
 with st.container(horizontal=True, vertical_alignment="top", key="ag_filtro"):
@@ -625,14 +887,20 @@ termos = _sem_acento(busca).split()
 # Com a chave de novos, o filtro ou a busca, os outros itens saem da tela. O Streamlit esquece o valor
 # de widget que não foi desenhado, então quem volta à tela nasce de novo da seleção salva.
 universo = [i for i in itens if not so_novos or i["id"] in novos]
-visiveis = [i for i in universo if (not filtro or _comissao(i) in filtro)
-            and all(t in _texto_item(i) for t in termos)]
+
+
+def _no_filtro(it: dict) -> bool:
+    """O filtro é de comissões: evento do Poder Executivo passa sempre."""
+    return not filtro or it["casa"] == "EX" or _comissao(it) in filtro
+
+
+visiveis = [i for i in universo if _no_filtro(i) and all(t in _texto_item(i) for t in termos)]
 # marcação ainda não salva de item que sai da tela (busca, filtro, chave de novos, área) se perde:
 # o formulário só manda ao servidor o que está desenhado na hora de salvar
 SALVE_ANTES = "Salve antes de mudar a busca, o filtro ou a área, senão as marcações não salvas se perdem."
 if len(visiveis) < len(universo):
     # a busca também acha o que está fora das comissões escolhidas; avisa para não parecer que não existe
-    achados_fora = sum(1 for i in universo if filtro and _comissao(i) not in filtro
+    achados_fora = sum(1 for i in universo if not _no_filtro(i)
                        and all(t in _texto_item(i) for t in termos)) if termos else 0
     explica(f"{len(visiveis)} de {_plural(len(universo), 'item novo' if so_novos else 'item', 'itens novos' if so_novos else 'itens')} na tela."
             + (f" A busca acha mais {achados_fora} em outras comissões." if achados_fora else "")
@@ -687,14 +955,14 @@ with st.form("ag_form", border=False):
         for aba, dia in zip(abas, dias_vis):
             with aba:
                 do_dia = [i for i in visiveis if i["dia"] == dia]
-                for casa, casa_nome in ag.CASAS[:2]:
+                for casa, casa_nome in ag.CASAS:
                     da_casa = [i for i in do_dia if i["casa"] == casa]
                     if not da_casa:
                         continue
                     # uma reunião por cartão; itens seguidos da mesma reunião ficam juntos
                     grupos: list[list[dict]] = []
                     for it in da_casa:
-                        if grupos and grupos[-1][-1]["reuniaoLink"] == it["reuniaoLink"]:
+                        if grupos and it["reuniaoLink"] and grupos[-1][-1]["reuniaoLink"] == it["reuniaoLink"]:
                             grupos[-1].append(it)
                         else:
                             grupos.append([it])
@@ -706,7 +974,7 @@ with st.form("ag_form", border=False):
                             detalhe = " · ".join(x for x in (it0.get("reuniao") or it0.get("rotulo"), it0.get("hora")) if x)
                             with st.container(key=f"ag_reu_{dia}_{casa}_{g}"):
                                 st.markdown(
-                                    f'<p class="ag-org">{_a(ag.nome_colegiado(it0["colegiado"]), it0["reuniaoLink"])}</p>'
+                                    f'<p class="ag-org">{_a(ag.nome_orgao(it0), it0["reuniaoLink"])}</p>'
                                     f'<div class="ag-org-meta"><span>{esc(detalhe)}</span>'
                                     + (chip(f"Reunião {it0['situacao'].lower()}", "erro") if it0.get("situacao") else "")
                                     + "</div>",
@@ -720,6 +988,8 @@ with st.form("ag_form", border=False):
         gerar = st.form_submit_button("Salvar e gerar Word", type="primary", icon=":material/description:",
                                       key="ag_gerar_fim") or gerar
 
+_acoes_do_bloco()
+
 if salvar or gerar:
     msgs = []
     base = st.session_state.get(chave_base, {})
@@ -727,11 +997,10 @@ if salvar or gerar:
     # item fora da tela fica como estava salvo
     atual = {k: v for k, v in base.items() if k not in ids_vis} | _selecao_na_tela(sid, area, visiveis, base)
     try:
-        login = st.session_state.get("name") or st.session_state.get("username") or ""
         nome = (st.session_state.get("ag_quem") or "").strip()
         if nome:
             st.session_state["ag_gravar_quem"] = nome
-        selecao, desmarcados = _salvar_selecao(sid, semana, base, atual, f"{login} ({nome})" if nome else login)
+        selecao, desmarcados = _salvar_selecao(sid, semana_toda, base, atual, _quem())
         msgs.append(("success", "Seleção salva. A tela mostra também o que o resto da equipe salvou."))
         if desmarcados:
             msgs.append(("warning", f"Este salvamento desmarcou {len(desmarcados)} "
@@ -742,6 +1011,15 @@ if salvar or gerar:
         selecao = atual
         msgs.append(("error", f"Não consegui salvar a seleção da equipe ({e}). Os documentos usam só o que está "
                      "na sua tela. Tente salvar de novo em alguns minutos."))
+    # texto de abertura mudado na caixa e ainda não salvo é gravado junto
+    abertura = st.session_state.get(chave_ab, "").strip()
+    if abertura != ab_texto.strip():
+        try:
+            st.session_state[chave_ab_salva] = _gravar_abertura(sid, area, abertura, _quem())
+            msgs.append(("success", "Texto de abertura salvo."))
+        except Exception as e:
+            msgs.append(("error", f"Não consegui salvar o texto de abertura ({e}). O Word usa o texto que está "
+                         "na sua tela. Tente salvar o texto de novo em alguns minutos."))
     st.session_state.pop("ag_pacote", None)
     if gerar:
         if not any(_da_area(v, area) for v in selecao.values()):
@@ -753,9 +1031,10 @@ if salvar or gerar:
             if so_novos:
                 dia, mes = semana.get("coletadoEm", "")[:5].split("/")
                 atualizacao = dt.date(int(sid[:4]), int(mes), int(dia)).isoformat()
-            pacote, arquivos, contagem = ag.gerar_pacote(MODELO.read_bytes(), semana, selecao,
+            pacote, arquivos, contagem = ag.gerar_pacote(MODELO.read_bytes(), semana_toda, selecao,
                                                          so_ids=novos if so_novos else None,
-                                                         atualizacao=atualizacao, clientes=CLIS)
+                                                         atualizacao=atualizacao, clientes=CLIS,
+                                                         abertura=abertura)
             if contagem:
                 st.session_state["ag_pacote"] = (sid, area, pacote, arquivos, contagem, atualizacao)
             sairam = [i["titulo"] for i in itens if i.get("situacao") and _da_area(selecao.get(i["id"]), area)]
