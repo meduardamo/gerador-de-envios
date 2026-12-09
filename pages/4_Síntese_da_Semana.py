@@ -804,7 +804,7 @@ with st.container(horizontal=True, vertical_alignment="center", gap="small", key
                                     help="Lê só as notícias novas da Divisão e acrescenta os bullets sem alterar o que já foi editado.")
         if SS.get("sint_dou") is not None:
             atualizar_dou_btn = st.button("Buscar novos atos no DOU", icon=":material/refresh:",
-                                          help="Puxa atos novos da raspagem e da Divisão sem alterar os atos e resumos já revisados.")
+                                          help="Puxa os atos novos da Divisão sem alterar os atos e resumos já revisados.")
         with st.popover("Gerar tudo do zero"):
             st.markdown('<p class="eg-explica">Refaz os bullets de todas as notícias para toda a equipe e '
                         '<strong>zera o que foi ligado, desligado ou editado</strong>.</p>', unsafe_allow_html=True)
@@ -936,7 +936,8 @@ abas = [c for c in bullets]
 if not abas:
     _parar()
 
-# DOU híbrido: raspagem (planilha) + Divisão semanal (manual com indicação de cliente)
+# DOU: só os atos que a equipe separou na Divisão semanal (pedido da Mayara, 08/12/2026).
+# A planilha da raspagem só completa órgão, data e texto do ato que a Divisão traz só com o link.
 _atualizar_dou = SS.pop("_atualizar_dou", False)
 if "sint_dou" not in SS or _atualizar_dou:
     existente_dou = SS.get("sint_dou") if _atualizar_dou else None
@@ -948,7 +949,6 @@ if "sint_dou" not in SS or _atualizar_dou:
                 if lk and a.get("resumo"):
                     ja_resumidos.setdefault(lk, a)
 
-    brutos = {c: [] for c in abas}
     dou_por_link = {}
     if DOU_SHEET_ID:
         with st.spinner("Lendo o DOU da raspagem..."):
@@ -957,13 +957,13 @@ if "sint_dou" not in SS or _atualizar_dou:
                 falhou = []
                 for c in abas:
                     try:
-                        brutos[c] = ss.ler_dou_cliente(gc, DOU_SHEET_ID, c, INI, FIM, por_link=dou_por_link)
+                        ss.ler_dou_cliente(gc, DOU_SHEET_ID, c, INI, FIM, por_link=dou_por_link)
                     except Exception as e:  # noqa: BLE001
                         falhou.append(f"{ss.CLIENTES[c]['titulo']} ({type(e).__name__})")
                 if falhou:
-                    st.warning("DOU da raspagem não lido para: " + ", ".join(falhou))
+                    st.caption("Raspagem do DOU não lida para: " + ", ".join(falhou) + ". Órgão e texto vêm do in.gov.br.")
             except Exception as e:  # noqa: BLE001
-                st.warning(f"Não consegui ler o DOU da raspagem: {e}")
+                st.caption(f"Raspagem do DOU não lida ({type(e).__name__}). Órgão e texto vêm do in.gov.br.")
 
     dou_div = div.get("dou", [])
     combinados = {}
@@ -984,27 +984,7 @@ if "sint_dou" not in SS or _atualizar_dou:
                 vistos_atos.add(ato_norm)
         novos_c = []
 
-        # 1. Atos da raspagem
-        for a in brutos.get(c, []):
-            link_norm = ss.normalizar_url(a.get("link", ""))
-            ato_norm = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
-            if link_norm and link_norm in vistos_links:
-                continue
-            if ato_norm and ato_norm in vistos_atos:
-                continue
-            if link_norm:
-                vistos_links.add(link_norm)
-            if ato_norm:
-                vistos_atos.add(ato_norm)
-            item = {**a, "origem": "raspagem"}
-            if link_norm and link_norm in ja_resumidos:
-                reap = ja_resumidos[link_norm]
-                item = {**item, **{k: reap[k] for k in campos_dou if reap.get(k)}}
-            elif item.get("link"):
-                todos_para_completar[item["link"]] = item
-            novos_c.append(item)
-
-        # 2. Atos da Divisão semanal
+        # Atos da Divisão semanal
         for a in dou_div:
             duvida = False
             pertence = False
@@ -1086,7 +1066,41 @@ if "sint_dou" not in SS or _atualizar_dou:
     if atualizar_dou_btn:
         st.toast(f"{plural(n_novos_dou, 'ato novo adicionado', 'atos novos adicionados')} no DOU."
                  if n_novos_dou else "Nenhum ato novo no DOU.")
-dou_por_cli = SS.get("sint_dou", {})
+
+
+def _so_da_divisao(dou: dict) -> tuple[dict, bool]:
+    """Rodada gravada antes de 09/12 traz atos da raspagem: fica só o que está na Divisão do cliente
+    (o ato da raspagem que também está na Divisão vira da Divisão, com a dúvida marcada lá)."""
+    por_cli = {}
+    for a in div.get("dou") or []:
+        lk = ss.normalizar_url(a.get("link", ""))
+        an = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
+        for cli, d in a.get("clientes") or []:
+            por_cli.setdefault(cli, []).append((lk, an, bool(d)))
+    out, mudou = {}, False
+    for c, atos in dou.items():
+        fica = []
+        for a in atos:
+            if a.get("origem") == "divisao":
+                fica.append(a)
+                continue
+            lk = ss.normalizar_url(a.get("link", ""))
+            an = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
+            par = next((x for x in por_cli.get(c, []) if (lk and x[0] == lk) or (an and x[1] == an)), None)
+            mudou = True
+            if par:
+                fica.append({**a, "origem": "divisao", "duvida": par[2]})
+        out[c] = fica
+    return out, mudou
+
+
+dou_por_cli, _dou_mudou = _so_da_divisao(SS.get("sint_dou") or {})
+if _dou_mudou:
+    SS["sint_dou"] = dou_por_cli
+    SS.pop("sint_arquivos", None)
+    SS.pop("sint_emails", None)
+    if SS.get("sint_versao"):
+        _gravar(INI, {"dou": dou_por_cli})
 
 # proposições acompanhadas: as novas da Divisão entram na lista; depois, a tramitação da semana
 movs_por_cli = None
@@ -1173,7 +1187,8 @@ def _aud_padrao(a) -> bool:
 
 
 def _dou_padrao(a) -> bool:
-    return not (ss.dou_rotina(a) or a.get("duvida"))
+    """A equipe já escolheu o ato na Divisão: entra ligado, salvo marcado com "?"."""
+    return not a.get("duvida")
 
 
 def _acrescentar_bullet(dest: str, b: dict, aviso: str):
@@ -1714,14 +1729,11 @@ for c, tab in zip(abas, tabs):
                             st.error(f"Não consegui ler o arquivo: {e}")
 
         secao("Novas publicações (DOU)", plural(len(atos), "ato", "atos") if atos else "", COR["dou"],
-              "Atos da raspagem do DOU e da Divisão semanal alinhados ao cliente na semana.", menor=True)
-        if not DOU_SHEET_ID and not any(div.get("dou", [])):
-            vazio("Nenhum ato do DOU encontrado (planilha da raspagem não configurada e nenhum ato com cliente na Divisão).")
-        elif not atos:
-            vazio("Nenhum ato marcado como alinhado na semana.")
+              "Atos que a equipe separou para o cliente na seção DOU da Divisão semanal.", menor=True)
+        if not atos:
+            vazio("Nenhum ato do DOU com este cliente na Divisão.")
         for kd, a in zip(_k_dou(c, atos), atos):
             chip_duvida = chip("marcado com ? na Divisão", "duvida") if a.get("duvida") else ""
-            chip_origem = chip("Divisão semanal") if a.get("origem") == "divisao" else ""
             resumo = SS.get(f"{kd}_x", a.get("resumo", ""))
 
             def _editar_dou(kd=kd, a=a):
@@ -1729,7 +1741,7 @@ for c, tab in zip(abas, tabs):
                 _campo_link(f"{kd}_x", a.get("resumo", ""))
 
             _item(kd,
-                  f'<div class="sx-top">{chip_duvida}{chip_origem}{chip(a.get("publicado"), "data")}{chip(a.get("orgao_topo") or a.get("orgao"), "org")}</div>'
+                  f'<div class="sx-top">{chip_duvida}{chip(a.get("publicado"), "data")}{chip(a.get("orgao_topo") or a.get("orgao"), "org")}</div>'
                   f'<p class="sx-h">{_a(a["link"], a["ato"])}</p>'
                   f'<p class="sx-ementa">{_com_links(resumo)}</p>'
                   + (f'<p class="sx-meta">{esc(a["orgao"])}</p>' if a.get("orgao") else ""),
