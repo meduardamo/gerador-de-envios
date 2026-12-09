@@ -941,13 +941,7 @@ if not abas:
 _atualizar_dou = SS.pop("_atualizar_dou", False)
 if "sint_dou" not in SS or _atualizar_dou:
     existente_dou = SS.get("sint_dou") if _atualizar_dou else None
-    ja_resumidos = {}
-    if existente_dou:
-        for atos_ex in existente_dou.values():
-            for a in atos_ex:
-                lk = ss.normalizar_url(a.get("link", ""))
-                if lk and a.get("resumo"):
-                    ja_resumidos.setdefault(lk, a)
+    ja_resumidos = [a for atos_ex in (existente_dou or {}).values() for a in atos_ex if a.get("resumo")]
 
     dou_por_link = {}
     if DOU_SHEET_ID:
@@ -971,17 +965,11 @@ if "sint_dou" not in SS or _atualizar_dou:
     todos_para_completar = {}
     campos_dou = ("ato", "resumo", "resumo_raspagem", "orgao", "orgao_topo", "publicado")
 
+    def _kc(a):
+        return ss.normalizar_url(a.get("link", "")) + "|" + ss.norm_ato(a.get("ato_div") or a.get("ato"))
+
     for c in abas:
         exist_c = list((existente_dou or {}).get(c, []))
-        vistos_links = set()
-        vistos_atos = set()
-        for a in exist_c:
-            link_norm = ss.normalizar_url(a.get("link", ""))
-            ato_norm = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
-            if link_norm:
-                vistos_links.add(link_norm)
-            if ato_norm:
-                vistos_atos.add(ato_norm)
         novos_c = []
 
         # Atos da Divisão semanal
@@ -996,27 +984,19 @@ if "sint_dou" not in SS or _atualizar_dou:
             if not pertence:
                 continue
 
-            link_norm = ss.normalizar_url(a.get("link", ""))
-            ato_norm = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
-            if link_norm and link_norm in vistos_links:
+            if any(ss.mesmo_ato(e, a) for e in exist_c + novos_c):
                 continue
-            if ato_norm and ato_norm in vistos_atos:
-                continue
-            if link_norm:
-                vistos_links.add(link_norm)
-            if ato_norm:
-                vistos_atos.add(ato_norm)
 
-            # Ato que a Divisão traz só com o link: o que falta vem da linha da raspagem.
-            da_planilha = dou_por_link.get(link_norm, {})
+            # O que falta no ato da Divisão vem da linha da raspagem do mesmo ato.
+            da_planilha = ss.linha_raspagem(dou_por_link, a)
             falta = {k: da_planilha[k] for k in ("ato", "orgao", "orgao_topo", "data", "resumo", "conteudo")
                      if da_planilha.get(k) and (not a.get(k) or (k == "orgao_topo" and a[k] == "OUTROS"))}
-            item = {**a, **falta, "duvida": duvida, "origem": "divisao"}
-            if link_norm and link_norm in ja_resumidos:
-                reap = ja_resumidos[link_norm]
+            item = {**a, **falta, "ato_div": a.get("ato", ""), "duvida": duvida, "origem": "divisao"}
+            reap = next((e for e in ja_resumidos if ss.mesmo_ato(e, a)), None)
+            if reap:
                 item = {**item, **{k: reap[k] for k in campos_dou if reap.get(k)}}
             elif item.get("link"):
-                todos_para_completar[item["link"]] = item
+                todos_para_completar[_kc(item)] = item
             novos_c.append(item)
 
         combinados[c] = exist_c
@@ -1042,13 +1022,13 @@ if "sint_dou" not in SS or _atualizar_dou:
             if falhou_res:
                 st.warning(f"{plural(falhou_res, 'ato ficou', 'atos ficaram')} com o resumo da raspagem "
                            "(o Gemini não respondeu). Dá para editar no próprio ato.")
-            for link, (r, _) in resumos.items():
-                completos[link]["resumo_raspagem"] = completos[link].get("resumo", "")
-                completos[link]["resumo"] = r
+            for kc, (r, _) in resumos.items():
+                completos[kc]["resumo_raspagem"] = completos[kc].get("resumo", "")
+                completos[kc]["resumo"] = r
         for c in abas:
             novos_por_cli[c] = [
-                {**a, **{k: completos[a["link"]][k] for k in campos_dou if k in completos[a["link"]]}}
-                if a.get("link") in completos else a
+                {**a, **{k: completos[_kc(a)][k] for k in campos_dou if k in completos[_kc(a)]}}
+                if _kc(a) in completos else a
                 for a in novos_por_cli[c]
             ]
 
@@ -1073,10 +1053,8 @@ def _so_da_divisao(dou: dict) -> tuple[dict, bool]:
     (o ato da raspagem que também está na Divisão vira da Divisão, com a dúvida marcada lá)."""
     por_cli = {}
     for a in div.get("dou") or []:
-        lk = ss.normalizar_url(a.get("link", ""))
-        an = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
         for cli, d in a.get("clientes") or []:
-            por_cli.setdefault(cli, []).append((lk, an, bool(d)))
+            por_cli.setdefault(cli, []).append((a, bool(d)))
     out, mudou = {}, False
     for c, atos in dou.items():
         fica = []
@@ -1084,12 +1062,10 @@ def _so_da_divisao(dou: dict) -> tuple[dict, bool]:
             if a.get("origem") == "divisao":
                 fica.append(a)
                 continue
-            lk = ss.normalizar_url(a.get("link", ""))
-            an = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
-            par = next((x for x in por_cli.get(c, []) if (lk and x[0] == lk) or (an and x[1] == an)), None)
+            par = next((x for x in por_cli.get(c, []) if ss.mesmo_ato(a, x[0])), None)
             mudou = True
             if par:
-                fica.append({**a, "origem": "divisao", "duvida": par[2]})
+                fica.append({**a, "origem": "divisao", "duvida": par[1]})
         out[c] = fica
     return out, mudou
 

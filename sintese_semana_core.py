@@ -289,6 +289,30 @@ def _so_marcador(t: str) -> bool:
     return not re.sub(r"[\s●·•\u200b\ufeff]+", "", t or "")
 
 
+# Começo de ato do DOU ("LEI COMPLEMENTAR Nº 241", "RESOLUÇÃO CNPE Nº 16", "EXTRATO DE CONTRATO"...)
+_TIPO_ATO = re.compile(
+    r"^(?:PORTARIA|RESOLU[ÇC][ÃA]O|INSTRU[ÇC][ÃA]O|DESPACHO|DECRETO|ATO|CONSULTA|EDITAL|AC[ÓO]RD[ÃA]O|DECIS[ÃA]O"
+    r"|MEDIDA|LEI|EMENDA|DELIBERA[ÇC][ÃA]O|PARECER|AVISO|EXTRATO|RETIFICA[ÇC][ÃA]O|S[ÚU]MULA|CIRCULAR|COMUNICADO"
+    r"|NOTA|ORIENTA[ÇC][ÃA]O|MENSAGEM|ALVAR[ÁA]|TERMO|AUTORIZA[ÇC][ÃA]O|RECOMENDA[ÇC][ÃA]O)S?\b", re.I)
+
+
+def norm_ato(t: str) -> str:
+    return re.sub(r"\W+", " ", (t or "").lower()).strip()
+
+
+def mesmo_ato(a: dict, b: dict) -> bool:
+    """Mesmo ato do DOU. O link do pesquisa.in.gov.br (raspagem pelo INLABS, desde 01/12/2026) é da
+    página do Diário e serve a vários atos: aí só o nome decide (ex.: CNPE 16 e 17, ambas na p. 5)."""
+    na = {norm_ato(a.get(k)) for k in ("ato", "ato_div")} - {""}
+    nb = {norm_ato(b.get(k)) for k in ("ato", "ato_div")} - {""}
+    if na & nb:
+        return True
+    la, lb = normalizar_url(a.get("link", "")), normalizar_url(b.get("link", ""))
+    if not la or la != lb:
+        return False
+    return "pesquisa.in.gov.br" not in la or not na or not nb
+
+
 def parse_ato_dou_item(cabecalho: str, resumo: str = "", orgao_padrao: str = "", link: str = "") -> dict | None:
     """Interpreta linha ou bloco do DOU da Divisão semanal e extrai o ato se houver cliente."""
     partes = [p.strip() for p in cabecalho.split("|")]
@@ -301,10 +325,10 @@ def parse_ato_dou_item(cabecalho: str, resumo: str = "", orgao_padrao: str = "",
         if cli_hif:
             ato_nome = m_hif.group(1).strip()
             partes.append(m_hif.group(2))
-        elif re.match(r"^(?:PORTARIA|RESOLU|INSTRU|DESPACHO|DECRETO|ATO|CONSULTA|EDITAL|AC[ÓO]RD|DECIS|MEDIDA)", ato_nome, re.I):
+        elif _TIPO_ATO.match(ato_nome):
             ato_nome, resumo_hifen = m_hif.group(1).strip(), m_hif.group(2).strip()
     if not (re.search(r"\|\s*Publicado\s+em", cabecalho, re.I) or
-            re.search(r"^(?:PORTARIA|RESOLUÇÃO|RESOLUCAO|INSTRUÇÃO|INSTRUCAO|DESPACHO|DECRETO|ATO|CONSULTA|EDITAL|ACÓRDÃO|ACORDAO|DECISÃO|DECISAO|MEDIDA)\b", ato_nome, re.I) or
+            _TIPO_ATO.match(ato_nome) or
             "in.gov.br" in link or "in.gov.br" in cabecalho):
         return None
     m_pub = re.search(r"Publicado\s+em:?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})", cabecalho, re.I)
@@ -411,10 +435,29 @@ def _ler_dou_docx(d, rels) -> list[dict]:
     orgao_atual = ""
     ultimo_ato = None
 
+    def _linhas(p):
+        """Parágrafo partido nas quebras de linha (Shift+Enter): "IDEC" + quebra + o ato seguinte
+        no mesmo parágrafo, como na Divisão de 07/12/2026. Cada linha leva o 1º link dela."""
+        linhas, txt, lk = [], [], ""
+        for no in p.iter(W + "t", W + "br", W + "cr", W + "hyperlink"):
+            if no.tag == W + "hyperlink":
+                rid = no.get(R + "id")
+                if not lk and rid and rid in rels and rels[rid].is_external:
+                    lk = rels[rid].target_ref
+            elif no.tag == W + "t":
+                txt.append(no.text or "")
+            else:
+                linhas.append(("".join(txt).strip(), lk))
+                txt, lk = [], ""
+        linhas.append(("".join(txt).strip(), lk))
+        return [x for x in linhas if x[0] or x[1]]
+
+    segmentos = []
     for el in body.iterchildren():
-        if el.tag != W + "p":
-            continue
-        texto = "".join(t.text or "" for t in el.iter(W + "t")).strip()
+        if el.tag == W + "p":
+            segmentos += _linhas(el)
+
+    for texto, link in segmentos:
         if _so_marcador(texto):
             continue
         if re.match(r"^\s*(?:DOU|DI[ÁA]RIO OFICIAL|ATOS DO DOU)\b", texto, re.I):
@@ -425,12 +468,6 @@ def _ler_dou_docx(d, rels) -> list[dict]:
         if texto.lower().startswith("modelo"):
             continue
 
-        link = ""
-        for h in el.iter(W + "hyperlink"):
-            rid = h.get(R + "id")
-            if rid and rid in rels and rels[rid].is_external:
-                link = rels[rid].target_ref
-                break
         if not link:
             m_url = re.search(r"https?://\S+", texto)
             if m_url:
@@ -1179,25 +1216,10 @@ def mesclar_divisoes(atual: dict, nova: dict) -> tuple[dict, dict]:
     # 4. Atos do DOU da Divisão
     dou = [{**a, "clientes": [(c, bool(d)) for c, d in a.get("clientes") or []]}
            for a in (atual.get("dou") or [])]
-    por_link, por_ato = {}, {}
-    for a in dou:
-        lk = normalizar_url(a.get("link", ""))
-        at = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
-        if lk:
-            por_link[lk] = a
-        if at:
-            por_ato[at] = a
     for a in (nova.get("dou") or []):
-        lk = normalizar_url(a.get("link", ""))
-        at = re.sub(r"\W+", " ", (a.get("ato") or "").lower()).strip()
-        ja = (por_link.get(lk) if lk else None) or (por_ato.get(at) if at else None)
+        ja = next((x for x in dou if mesmo_ato(x, a)), None)
         if ja is None:
-            novo_d = {**a, "clientes": [(c, bool(d)) for c, d in a.get("clientes") or []]}
-            dou.append(novo_d)
-            if lk:
-                por_link[lk] = novo_d
-            if at:
-                por_ato[at] = novo_d
+            dou.append({**a, "clientes": [(c, bool(d)) for c, d in a.get("clientes") or []]})
             resumo["dou"] += 1
         else:
             ja["clientes"], mudou = _mesclar_clientes(ja["clientes"], a.get("clientes") or [])
@@ -1916,12 +1938,28 @@ def ler_dou_cliente(gc, planilha_id: str, cliente: str, ini: dt.date, fim: dt.da
                "conteudo": g("Conteúdo"), "orgao": org, "orgao_topo": orgao_topo(org),
                "alinhamento": g("Alinhamento"), "justificativa": g("Justificativa")}
         if por_link is not None and g("Link"):
-            por_link.setdefault(g("Link").rstrip("/"), ato)
+            lista = por_link.setdefault(normalizar_url(g("Link")), [])
+            if not any(norm_ato(x["ato"]) == norm_ato(ato["ato"]) for x in lista):
+                lista.append(ato)
         if g("Alinhamento") not in aceitar or g("Link") in vistos:
             continue
         vistos.add(g("Link"))
         out.append(ato)
     return out
+
+
+def linha_raspagem(por_link: dict, ato: dict) -> dict:
+    """Linha da raspagem do mesmo ato: pelo link e, quando a página tem vários atos, pelo nome."""
+    lk = normalizar_url(ato.get("link", ""))
+    linhas = por_link.get(lk) or []
+    if linhas and "pesquisa.in.gov.br" not in lk:
+        return linhas[0]  # link do ato no in.gov.br: um ato por link
+    n = norm_ato(ato.get("ato_div") or ato.get("ato"))
+    for x in linhas:
+        nx = norm_ato(x.get("ato"))
+        if n and nx and (n.startswith(nx) or nx.startswith(n)):
+            return x
+    return linhas[0] if len(linhas) == 1 and not n else {}
 
 
 def orgao_topo(org: str) -> str:
