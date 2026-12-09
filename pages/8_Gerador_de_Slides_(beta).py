@@ -30,7 +30,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from gerador_slides_core import CAMPOS, COM_IMAGEM, ITENS, LAYOUTS, NOMES, estruturar, gerar_pptx
+from gerador_slides_core import CAMPOS, COM_IMAGEM, ITENS, LAYOUTS, NOMES, eh_lista, estruturar, gerar_pptx
 from polling_extracao_core import definir_api_key, extrair_texto_pdf_bytes
 from estilo_paginas import MARINHO, cabecalho, explica, secao, vazio
 
@@ -59,7 +59,7 @@ ORDEM = list(LAYOUTS)
 def _novo(layout: str, campos: dict | None = None):
     sid = uuid.uuid4().hex[:8]
     for chave, _, _ in CAMPOS[layout]:
-        v = (campos or {}).get(chave, [] if chave == "itens" else "")
+        v = (campos or {}).get(chave, [] if eh_lista(chave) else "")
         st.session_state[f"gs_{sid}_{chave}"] = "\n".join(v) if isinstance(v, list) else str(v or "")
     return {"id": sid, "layout": layout}
 
@@ -82,7 +82,7 @@ def _remover(i: int):
 
 
 def _adicionar():
-    _slides().append(_novo(st.session_state.get("gs_novo_layout") or "texto"))
+    _slides().append(_novo(st.session_state.get("gs_novo_layout") or "termos"))
     st.session_state.pop("gs_arquivo", None)
 
 
@@ -106,7 +106,7 @@ def _campos(item) -> dict:
     out = {}
     for chave, _, _ in CAMPOS[item["layout"]]:
         v = st.session_state.get(f"gs_{item['id']}_{chave}", "")
-        out[chave] = [x.strip() for x in v.split("\n") if x.strip()] if chave == "itens" else v
+        out[chave] = [x.strip() for x in v.split("\n") if x.strip()] if eh_lista(chave) else v
     imagem = st.session_state.get(f"gs_{item['id']}_imagem")
     if item["layout"] in COM_IMAGEM and imagem is not None:
         out["imagem"] = imagem.getvalue()
@@ -189,21 +189,24 @@ for i, item in enumerate(slides):
     with st.expander(rotulo, expanded=False):
         for chave, nome, lim in CAMPOS[lay]:
             k = f"gs_{item['id']}_{chave}"
-            if chave in ("corpo", "itens", "texto") or chave.endswith("_texto"):
+            if eh_lista(chave) or chave in ("corpo", "texto", "notas") or chave.endswith("_texto"):
                 ajuda = (f"Um item por linha, de {ITENS[lay][0]} a {ITENS[lay][1]} itens, até {lim} caracteres cada."
-                         if chave == "itens" else f"Até {lim} caracteres.")
+                         + (" Termo antes dos dois-pontos sai em negrito vinho." if lay in ("termos", "colunas") else "")
+                         if eh_lista(chave) else f"Até {lim} caracteres.")
                 st.text_area(nome, key=k, height=140 if chave in ("corpo", "itens") else 90, help=ajuda)
             else:
                 st.text_input(nome, key=k, help=f"Até {lim} caracteres.")
             v = st.session_state.get(k, "")
-            longo = [x for x in v.split("\n") if len(x) > lim] if chave == "itens" else ([v] if len(v) > lim else [])
+            longo = [x for x in v.split("\n") if len(x) > lim] if eh_lista(chave) else ([v] if len(v) > lim else [])
             if longo:
                 st.caption(f"Passou do limite sugerido ({lim}); a fonte vai diminuir.")
         if lay in COM_IMAGEM:
             st.file_uploader("Imagem (opcional)", type=["png", "jpg", "jpeg", "webp"],
                              key=f"gs_{item['id']}_imagem",
-                             help="Entra recortada na área da foto. Sem imagem, fica o espaço do modelo "
-                                  "para trocar no Canva.")
+                             help=("Entra à direita, com os tópicos na metade esquerda. Sem imagem, os tópicos "
+                                   "ocupam a largura toda." if lay == "termos" else
+                                   "Entra recortada na área da foto. Sem imagem, fica o espaço do modelo "
+                                   "para trocar no Canva."))
         m1, m2, m3, _ = st.columns([1, 1, 1, 3])
         m1.button("Subir", key=f"gs_up_{item['id']}", on_click=_mover, args=(i, -1),
                   disabled=i == 0, icon=":material/arrow_upward:", width="stretch")
@@ -213,7 +216,7 @@ for i, item in enumerate(slides):
                   icon=":material/delete:", width="stretch")
 
 a1, a2 = st.columns([2, 1.2], vertical_alignment="bottom")
-a1.selectbox("Acrescentar slide", ORDEM, format_func=NOMES.get, key="gs_novo_layout", index=1)
+a1.selectbox("Acrescentar slide", ORDEM, format_func=NOMES.get, key="gs_novo_layout", index=ORDEM.index("termos"))
 a2.button("Acrescentar", on_click=_adicionar, icon=":material/add:", width="stretch")
 
 
