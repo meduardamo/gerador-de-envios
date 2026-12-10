@@ -172,7 +172,7 @@ def _render_cell(col: str, val: str) -> str:
         return ''
     if col in _URL_COLS and (raw.startswith("http://") or raw.startswith("https://")):
         return f'<a href="{safe}" target="_blank" rel="noopener">Abrir ↗</a>'
-    if col in ("Alinhamento", "alinhamento"):
+    if col in ("Relevância", "Alinhamento", "alinhamento"):
         # Relevante, Relevante em parte, Fora do tema, Rotina (desde 10/12/2026;
         # antes Alinha, Parcial, Não Alinha, Não se aplica)
         baixo = raw.lower()
@@ -300,8 +300,8 @@ def _transformar_df(df: pd.DataFrame, manter_resumo: bool = False) -> pd.DataFra
             if c in df.columns:
                 df = df.drop(columns=[c])
 
-    # ── Remover linhas Rotina (antes "Não se aplica") em Alinhamento ─────────
-    for col_alin in ("Alinhamento", "alinhamento"):
+    # ── Remover linhas Rotina (antes "Não se aplica") em Relevância ──────────
+    for col_alin in ("Relevância", "Alinhamento", "alinhamento"):
         if col_alin in df.columns:
             df = df[~df[col_alin].str.strip().str.lower().isin(["rotina", "não se aplica", "nao se aplica"])]
             break
@@ -463,7 +463,7 @@ for tab, automacao in zip(tabs, AUTOMACOES):
 
         # ── Filtro de alinhamento ─────────────────────────────────────────────
         col_alin = next(
-            (c for c in ("Alinhamento", "alinhamento") if c in df.columns), None
+            (c for c in ("Relevância", "Alinhamento", "alinhamento") if c in df.columns), None
         )
         if col_alin:
             opts_alin = sorted(

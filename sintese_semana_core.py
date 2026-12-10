@@ -1936,12 +1936,12 @@ def ler_dou_cliente(gc, planilha_id: str, cliente: str, ini: dt.date, fim: dt.da
         org = g("Órgão")  # coluna nova da raspagem (19/11/2026); linhas antigas vêm sem
         ato = {"data": d, "ato": g("Portaria"), "link": g("Link"), "resumo": g("Resumo"),
                "conteudo": g("Conteúdo"), "orgao": org, "orgao_topo": orgao_topo(org),
-               "alinhamento": g("Alinhamento"), "justificativa": g("Justificativa")}
+               "alinhamento": g("Relevância") or g("Alinhamento"), "justificativa": g("Justificativa")}
         if por_link is not None and g("Link"):
             lista = por_link.setdefault(normalizar_url(g("Link")), [])
             if not any(norm_ato(x["ato"]) == norm_ato(ato["ato"]) for x in lista):
                 lista.append(ato)
-        if g("Alinhamento") not in aceitar or g("Link") in vistos:
+        if (g("Relevância") or g("Alinhamento")) not in aceitar or g("Link") in vistos:
             continue
         vistos.add(g("Link"))
         out.append(ato)
