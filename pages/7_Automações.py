@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 import html as _html
 
@@ -400,9 +401,11 @@ for tab, automacao in zip(tabs, AUTOMACOES):
 
         # ── Bloco de controles: cliente, filtros e atualizar ──────────────────
         with st.container(key=f"at_filtros_{idx}"):
-            col_sel, col_busca_ui, col_periodo_ui, col_btn = st.columns(
-                [2, 2.4, 2, 1.1], vertical_alignment="bottom"
+            col_sel, col_busca_ui, col_btn = st.columns(
+                [2, 4.4, 1.1], vertical_alignment="bottom"
             )
+            col_periodo_ui, col_dia_ui, _ = st.columns([2, 2.6, 2.9], vertical_alignment="bottom")
+            col_mais_ui = st.container()
             col_alin_ui = st.container()
         with col_sel:
             cliente = st.selectbox(automacao.get("seletor", "Cliente"), abas, key=f"cli_{sheet_id}")
@@ -445,21 +448,48 @@ for tab, automacao in zip(tabs, AUTOMACOES):
             d_min = df["__data_ord"].dropna().min().date()
             d_max = df["__data_ord"].dropna().max().date()
             ultimo = d_max
+            # Mesmo seletor da página Notícias; abre no dia atual (ou no último dia com registro).
+            hoje = pd.Timestamp.now(tz="America/Sao_Paulo").date()
             with col_periodo_ui:
-                intervalo = st.date_input(
-                    "Período",
-                    value=(d_min, d_max),
-                    min_value=d_min,
-                    max_value=d_max,
-                    key=f"data_{sheet_id}",
-                    format="DD/MM/YYYY",
-                )
-            if isinstance(intervalo, (list, tuple)) and len(intervalo) == 2:
-                d0 = pd.Timestamp(intervalo[0])
-                d1 = pd.Timestamp(intervalo[1]) + pd.Timedelta(days=1)
-                df_exib = df_exib[
-                    df_exib["__data_ord"].between(d0, d1, inclusive="left")
-                ]
+                modo = st.radio("Período", ["Intervalo", "Um único dia"], index=1, horizontal=True,
+                                key=f"modo_{sheet_id}_{cliente}")
+            datas = df_exib["__data_ord"].dt.date
+            if modo == "Um único dia":
+                with col_dia_ui:
+                    dia = st.date_input("Dia", min_value=d_min, max_value=d_max,
+                                        value=hoje if d_min <= hoje <= d_max else d_max,
+                                        format="DD/MM/YYYY", key=f"dia_{sheet_id}_{cliente}")
+                df_exib = df_exib[datas == dia]
+            elif d_min < d_max:
+                with col_dia_ui:
+                    periodo = st.slider("Intervalo", min_value=d_min, max_value=d_max, value=(d_min, d_max),
+                                        format="DD/MM/YYYY", key=f"per_{sheet_id}_{cliente}")
+                df_exib = df_exib[(datas >= periodo[0]) & (datas <= periodo[1])]
+
+        # ── Filtros por coluna, em caixa (como na página Notícias) ────────────
+        extras = []
+        if "Proposição" in df.columns:
+            extras.append(("Tipo", df["Proposição"].astype(str).str.split().str[0].map(lambda v: [v] if v and v != "nan" else [])))
+        for col, rot in (("Casa Atual", "Casa"), ("Seção", "Seção"), ("Órgão", "Órgão"), ("Fonte", "Fonte")):
+            if col in df.columns:
+                extras.append((rot, df[col].astype(str).str.strip().map(
+                    lambda v: [{"Camara": "Câmara"}.get(v, v)] if v and v.lower() != "nan" else [])))
+        col_kw = next((c for c in ("Palavra-chave", "Palavras Chave", "Palavras-chave") if c in df.columns), None)
+        if col_kw:
+            extras.append(("Palavra-chave", df[col_kw].astype(str).map(
+                lambda v: [k.strip().lower() for k in re.split(r"[;|]", v) if k.strip() and k.strip().lower() != "nan"])))
+        extras = [(rot, serie, sorted({x for l in serie for x in l})) for rot, serie in extras]
+        extras = [e for e in extras if len(e[2]) >= 2]
+        if extras:
+            with col_mais_ui:
+                with st.expander("Filtros", expanded=False):
+                    cols_f = st.columns(4)
+                    for k, (rot, serie, opts) in enumerate(extras):
+                        sel = cols_f[k % 4].multiselect(rot, opts, placeholder="Todos",
+                                                        key=f"f_{sheet_id}_{cliente}_{rot}")
+                        if sel:
+                            alvo = set(sel)
+                            df_exib = df_exib[serie.loc[df_exib.index].map(lambda l: bool(alvo.intersection(l)))]
 
         # ── Filtro de alinhamento ─────────────────────────────────────────────
         col_alin = next(
@@ -518,8 +548,8 @@ for tab, automacao in zip(tabs, AUTOMACOES):
             )
 
         if df_exib.empty:
-            vazio("Nenhum registro com esses filtros. Amplie o período, limpe a busca ou marque mais opções "
-                  "de alinhamento.")
+            vazio("Nenhum registro com esses filtros. Escolha outro dia, use Intervalo, limpe a busca "
+                  "ou marque mais opções de Relevância.")
         else:
             # 50 linhas por vez: tabela grande demora a desenhar e a rolagem fica pesada.
             chave_lim = f"at_lim_{sheet_id}_{cliente}"
