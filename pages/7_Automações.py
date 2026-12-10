@@ -173,8 +173,15 @@ def _render_cell(col: str, val: str) -> str:
     if col in _URL_COLS and (raw.startswith("http://") or raw.startswith("https://")):
         return f'<a href="{safe}" target="_blank" rel="noopener">Abrir ↗</a>'
     if col in ("Alinhamento", "alinhamento"):
+        # Relevante, Relevante em parte, Fora do tema, Rotina (desde 10/12/2026;
+        # antes Alinha, Parcial, Não Alinha, Não se aplica)
         baixo = raw.lower()
-        tipo = "" if baixo.startswith(("não", "nao")) else ("ok" if "alinh" in baixo else "org")
+        if baixo.startswith(("relevante em parte", "parcial")):
+            tipo = "org"
+        elif baixo.startswith("relevante") or baixo == "alinha":
+            tipo = "ok"
+        else:
+            tipo = ""
         return chip(raw, tipo)
     if col in _EXPAND_COLS:
         paragrafos = [_html.escape(p.strip()) for p in raw.split('\n') if p.strip()]
@@ -293,10 +300,10 @@ def _transformar_df(df: pd.DataFrame, manter_resumo: bool = False) -> pd.DataFra
             if c in df.columns:
                 df = df.drop(columns=[c])
 
-    # ── Remover linhas "Não se aplica" em Alinhamento ────────────────────────
+    # ── Remover linhas Rotina (antes "Não se aplica") em Alinhamento ─────────
     for col_alin in ("Alinhamento", "alinhamento"):
         if col_alin in df.columns:
-            df = df[~df[col_alin].str.strip().str.lower().isin(["não se aplica", "nao se aplica"])]
+            df = df[~df[col_alin].str.strip().str.lower().isin(["rotina", "não se aplica", "nao se aplica"])]
             break
 
     # ── Renomear colunas do Coletor de Notícias ───────────────────────────────
@@ -465,7 +472,7 @@ for tab, automacao in zip(tabs, AUTOMACOES):
             if opts_alin:
                 with col_alin_ui:
                     sel_alin = st.pills(
-                        "Alinhamento",
+                        "Relevância para o cliente",
                         options=opts_alin,
                         default=opts_alin,
                         selection_mode="multi",

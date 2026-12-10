@@ -1916,7 +1916,7 @@ def _data_flex(txt: str) -> dt.date | None:
 
 
 def ler_dou_cliente(gc, planilha_id: str, cliente: str, ini: dt.date, fim: dt.date,
-                    aceitar=("Alinha",), por_link: dict | None = None) -> list[dict]:
+                    aceitar=("Relevante", "Alinha"), por_link: dict | None = None) -> list[dict]:
     """Atos do período com o alinhamento aceito. por_link, se vier, recebe todos os do
     período (qualquer alinhamento): completa o ato que a Divisão traz só com o link."""
     ws = gc.open_by_key(planilha_id).worksheet(CLIENTES[cliente]["dou"])
