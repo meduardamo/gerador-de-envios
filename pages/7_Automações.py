@@ -406,7 +406,6 @@ for tab, automacao in zip(tabs, AUTOMACOES):
             )
             col_periodo_ui, col_dia_ui, _ = st.columns([2, 2.6, 2.9], vertical_alignment="bottom")
             col_mais_ui = st.container()
-            col_alin_ui = st.container()
         with col_sel:
             cliente = st.selectbox(automacao.get("seletor", "Cliente"), abas, key=f"cli_{sheet_id}")
         with col_btn:
@@ -480,38 +479,37 @@ for tab, automacao in zip(tabs, AUTOMACOES):
                 lambda v: [k.strip().lower() for k in re.split(r"[;|]", v) if k.strip() and k.strip().lower() != "nan"])))
         extras = [(rot, serie, sorted({x for l in serie for x in l})) for rot, serie in extras]
         extras = [e for e in extras if len(e[2]) >= 2]
-        if extras:
+        tem_relev = any(c in df.columns for c in ("Relevância", "Alinhamento", "alinhamento"))
+        if extras or tem_relev:
             with col_mais_ui:
                 with st.expander("Filtros", expanded=False):
                     cols_f = st.columns(4)
-                    for k, (rot, serie, opts) in enumerate(extras):
+                    filtros_box = cols_f[0]
+                    for k, (rot, serie, opts) in enumerate(extras, start=1):
                         sel = cols_f[k % 4].multiselect(rot, opts, placeholder="Todos",
                                                         key=f"f_{sheet_id}_{cliente}_{rot}")
                         if sel:
                             alvo = set(sel)
                             df_exib = df_exib[serie.loc[df_exib.index].map(lambda l: bool(alvo.intersection(l)))]
 
-        # ── Filtro de alinhamento ─────────────────────────────────────────────
+        # ── Relevância: na caixa Filtros, como os outros campos ───────────────
+        # Abre com Relevante e Relevante em parte; Fora do tema (só o DOU guarda) entra se marcar.
         col_alin = next(
             (c for c in ("Relevância", "Alinhamento", "alinhamento") if c in df.columns), None
         )
         if col_alin:
-            opts_alin = sorted(
-                v for v in df[col_alin].dropna().unique() if str(v).strip()
-            )
+            _ordem = ["Relevante", "Relevante em parte", "Fora do tema"]
+            vals = {str(v).strip() for v in df[col_alin].dropna() if str(v).strip()}
+            opts_alin = [o for o in _ordem if o in vals] + sorted(vals - set(_ordem))
             if opts_alin:
-                with col_alin_ui:
-                    sel_alin = st.pills(
-                        "Relevância para o cliente",
-                        options=opts_alin,
-                        default=opts_alin,
-                        selection_mode="multi",
-                        key=f"alin_{sheet_id}",
-                    ) or []
+                padrao = [o for o in opts_alin if o != "Fora do tema"] or opts_alin
+                with filtros_box:
+                    sel_alin = st.multiselect(
+                        "Relevância", opts_alin, default=padrao, placeholder="Todas",
+                        key=f"alin_{sheet_id}_{cliente}",
+                    )
                 if sel_alin:
-                    df_exib = df_exib[df_exib[col_alin].isin(sel_alin)]
-                else:
-                    df_exib = df_exib.iloc[0:0]  # nenhum selecionado → vazio
+                    df_exib = df_exib[df_exib[col_alin].astype(str).str.strip().isin(sel_alin)]
 
         # Remover coluna auxiliar de ordenação antes de exibir
         df_exib  = df_exib.drop(columns=["__data_ord"], errors="ignore")
@@ -549,7 +547,7 @@ for tab, automacao in zip(tabs, AUTOMACOES):
 
         if df_exib.empty:
             vazio("Nenhum registro com esses filtros. Escolha outro dia, use Intervalo, limpe a busca "
-                  "ou marque mais opções de Relevância.")
+                  "ou escolha mais opções em Relevância, na caixa Filtros.")
         else:
             # 50 linhas por vez: tabela grande demora a desenhar e a rolagem fica pesada.
             chave_lim = f"at_lim_{sheet_id}_{cliente}"
