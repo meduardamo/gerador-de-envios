@@ -125,6 +125,8 @@ def _secret(key: str, default: str = "") -> str:
 #   AUTOMACAO_2_NOME     = "DOU"
 #   AUTOMACAO_3_SHEET_ID = "<id da planilha>"
 #   AUTOMACAO_3_NOME     = "Coletor de Notícias"
+#   AUTOMACAO_4_SHEET_ID = "<id da planilha>"
+#   AUTOMACAO_4_NOME     = "Sites institucionais"
 
 AUTOMACOES = [
     {
@@ -139,16 +141,22 @@ AUTOMACOES = [
         "sheet_id": _secret("AUTOMACAO_3_SHEET_ID"),
         "nome":     _secret("AUTOMACAO_3_NOME", "Coletor de Notícias"),
     },
+    {
+        # cada aba é um site (ministérios, agências, entidades, CNE), não um cliente
+        "sheet_id": _secret("AUTOMACAO_4_SHEET_ID"),
+        "nome":     _secret("AUTOMACAO_4_NOME", "Sites institucionais"),
+        "seletor":  "Site",
+    },
 ]
 
 # Colunas que contêm URLs — serão renderizadas como links clicáveis
-_URL_COLS = {"link", "url", "Link", "URL", "Url", "Link Página", "Link Pagina", "link_pagina"}
+_URL_COLS = {"link", "url", "Link", "URL", "Url", "Link Página", "Link Pagina", "link_pagina", "PDF"}
 
 # Colunas com texto longo — truncadas com tooltip
 _LONG_COLS = {
     "ementa", "Ementa", "resumo", "Resumo", "conteúdo", "Conteúdo",
     "conteudo", "Conteudo", "palavras_chave", "Palavras Chave",
-    "Justificativa", "justificativa",
+    "Justificativa", "justificativa", "Assunto", "Atividade", "Documento",
 }
 
 # Colunas com "Leia mais" expansível
@@ -227,16 +235,17 @@ def _filtrar(df: pd.DataFrame, termo: str) -> pd.DataFrame:
     return df[mask]
 
 
-def _transformar_df(df: pd.DataFrame) -> pd.DataFrame:
+def _transformar_df(df: pd.DataFrame, manter_resumo: bool = False) -> pd.DataFrame:
     """Remove colunas desnecessárias e junta colunas relacionadas."""
     df = df.copy()
 
     # ── Colunas a remover ────────────────────────────────────────────────────
-    for col in [
-        "UID", "Clientes", "Temas Coautores", "Qtd Coautores", "Ingest At",
-        "Autor Principal Tipo", "Coautores", "Inteiro Teor URL",
-        "data_coleta", "resumo", "Resumo",
-    ]:
+    # nos sites institucionais o resumo é o da própria notícia e fica
+    remover = ["UID", "Clientes", "Temas Coautores", "Qtd Coautores", "Ingest At",
+               "Autor Principal Tipo", "Coautores", "Inteiro Teor URL", "data_coleta"]
+    if not manter_resumo:
+        remover += ["resumo", "Resumo"]
+    for col in remover:
         if col in df.columns:
             df = df.drop(columns=[col])
 
@@ -335,8 +344,8 @@ with st.sidebar:
         f'margin:10px 0 0 0;background:transparent;">'
         f'<p style="font-family:Montserrat,sans-serif;font-size:12.5px;'
         f'color:{EIXO["tinta"]};line-height:1.65;margin:0;">'
-        f'O que as <strong>raspagens automáticas</strong> do DOU, do Monitor Legislativo '
-        f'e do Coletor de Notícias encontraram para cada cliente, com busca, filtros e download.'
+        f'O que as <strong>raspagens automáticas</strong> do DOU, do Monitor Legislativo, '
+        f'do Coletor de Notícias e dos sites institucionais encontraram, com busca, filtros e download.'
         f'</p></div>',
         unsafe_allow_html=True,
     )
@@ -358,10 +367,10 @@ def _n(valor: int) -> str:
 
 # ─── Cabeçalho ───────────────────────────────────────────────────────────────
 cabecalho("Automações", "Resultados do DOU, do Monitor Legislativo e do Coletor de Notícias por cliente, "
-          "com filtros e download.")
+          "e dos sites institucionais por site, com filtros e download.")
 
 
-# ─── Tabs das 3 automações ────────────────────────────────────────────────────
+# ─── Uma aba por automação ────────────────────────────────────────────────────
 tabs = st.tabs([a["nome"] for a in AUTOMACOES])
 
 for tab, automacao in zip(tabs, AUTOMACOES):
@@ -389,7 +398,7 @@ for tab, automacao in zip(tabs, AUTOMACOES):
             )
             col_alin_ui = st.container()
         with col_sel:
-            cliente = st.selectbox("Cliente", abas, key=f"cli_{sheet_id}")
+            cliente = st.selectbox(automacao.get("seletor", "Cliente"), abas, key=f"cli_{sheet_id}")
         with col_btn:
             if st.button("Atualizar", icon=":material/refresh:", key=f"rl_{sheet_id}",
                          width="stretch", help="Busca de novo os dados da planilha"):
@@ -401,11 +410,12 @@ for tab, automacao in zip(tabs, AUTOMACOES):
             df = _carregar_aba(sheet_id, cliente)
 
         if df.empty:
-            vazio(f"Ainda não há registros de {cliente} em {nome}. Escolha outro cliente ou clique em "
+            vazio(f"Ainda não há registros de {cliente} em {nome}. Escolha outro "
+                  f"{automacao.get('seletor', 'Cliente').lower()} ou clique em "
                   "Atualizar se a automação rodou há pouco.")
             continue
 
-        df = _transformar_df(df)
+        df = _transformar_df(df, manter_resumo="seletor" in automacao)
 
         # ── Ordenar mais recente → mais antigo ────────────────────────────────
         col_data_nome = _detectar_col_data(df)
