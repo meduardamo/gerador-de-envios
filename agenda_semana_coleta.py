@@ -4,8 +4,8 @@ Roda pelo workflow "Agenda da Semana" toda segunda. Sem argumento, pega a semana
 corrente (ou a seguinte, se rodar no fim de semana); com AAAA-MM-DD, a semana
 que começa na segunda daquela data.
 
-A rodada de segunda (ou anterior) fixa a foto da pauta em `idsSegunda`; as rodadas
-seguintes da mesma semana (terça e quarta) mantêm a foto, e a página marca como novo o que
+As rodadas até segunda 12h (hora do envio) fixam a foto da pauta em `idsSegunda`; as
+seguintes da mesma semana mantêm a foto, e a página marca como novo o que
 não estava nela.
 """
 import datetime as dt

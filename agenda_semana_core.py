@@ -850,25 +850,31 @@ def preservar_fontes_com_erro(semana: dict, anterior: dict | None) -> dict:
     return {**semana, "itens": itens, "erros": erros}
 
 
+# a foto de segunda fecha na hora do envio de segunda: o que chega depois é novo na terça
+FOTO_ATE = dt.time(12)
+
+
 def foto_segunda(semana: dict, anterior: dict | None, ate_segunda: bool) -> dict:
-    """Campos idsSegunda/coletadoSegunda: quais itens já estavam na pauta na coleta de segunda."""
+    """Campos idsSegunda/coletadoSegunda: quais itens já estavam na pauta até o envio de segunda (12h)."""
     if anterior and anterior.get("idsSegunda"):
-        novos_ids = [i["id"] for i in semana["itens"]] if ate_segunda else []
-        ids = list(dict.fromkeys(anterior["idsSegunda"] + novos_ids))
-        return {"idsSegunda": ids, "coletadoSegunda": anterior.get("coletadoSegunda") or semana.get("coletadoEm", "")}
+        if not ate_segunda:
+            return {"idsSegunda": anterior["idsSegunda"],
+                    "coletadoSegunda": anterior.get("coletadoSegunda") or semana.get("coletadoEm", "")}
+        ids = list(dict.fromkeys(anterior["idsSegunda"] + [i["id"] for i in semana["itens"]]))
+        return {"idsSegunda": ids, "coletadoSegunda": semana.get("coletadoEm", "")}
     return {"idsSegunda": [i["id"] for i in semana["itens"]], "coletadoSegunda": semana.get("coletadoEm", "")}
 
 
 def montar_coleta(seg: dt.date, anterior: dict | None, agora: dt.datetime, bruta: dict | None = None) -> dict:
     """Coleta a semana que começa em `seg` e junta com a anterior, como o workflow e a página gravam.
 
-    Fonte que falhou mantém os itens da coleta anterior; a foto de segunda soma as coletas
-    feitas até a segunda e depois fica fixa. `bruta` reaproveita um `coletar_semana` já feito
+    `agora` no horário de Brasília. Fonte que falhou mantém os itens da coleta anterior; a foto
+    de segunda soma as coletas feitas até segunda 12h e depois fica fixa. `bruta` reaproveita um `coletar_semana` já feito
     (a página junta de novo com a versão mais nova se outra gravação chegou antes)."""
     semana = dict(bruta) if bruta is not None else coletar_semana(seg, seg + dt.timedelta(days=4))
     semana["coletadoEm"] = agora.strftime("%d/%m %H:%M")
     semana = preservar_fontes_com_erro(semana, anterior)
-    semana.update(foto_segunda(semana, anterior, agora.date() <= seg))
+    semana.update(foto_segunda(semana, anterior, agora.replace(tzinfo=None) < dt.datetime.combine(seg, FOTO_ATE)))
     return semana
 
 

@@ -1,15 +1,18 @@
 name: Agenda da Semana
 
 on:
-  # disparo principal: cron-job.org às 7h, 7h45 (reserva) e 9h de segunda, terça e quarta (o cron
-  # do GitHub atrasa até 4h); o schedule fica de reserva. A das 9h pega o que a Câmara e o Senado
-  # publicaram de manhã. As de terça e quarta mantêm a foto de segunda, e a
-  # página marca como novo o que entrou depois dela.
+  # disparo principal: cron-job.org às 7h, 7h45 (reserva), 9h, 14h e 18h de segunda, terça e quarta
+  # (o cron do GitHub atrasa horas); o schedule fica de reserva. A das 9h pega o que a Câmara e o
+  # Senado publicaram de manhã; as de 14h e 18h, as pautas do dia seguinte que as comissões do
+  # Senado (CE, por exemplo) publicam à tarde. A foto de segunda fecha às 12h, e a página marca
+  # como novo o que entrou depois dela.
   repository_dispatch:
     types: [agenda-semana]
   schedule:
     - cron: "0 9 * * 1,2,3"   # segunda, terça e quarta, 6h em Brasília
     - cron: "0 12 * * 1,2,3"  # segunda, terça e quarta, 9h em Brasília
+    - cron: "0 17 * * 1,2,3"  # segunda, terça e quarta, 14h em Brasília
+    - cron: "0 21 * * 1,2,3"  # segunda, terça e quarta, 18h em Brasília
   workflow_dispatch:
     inputs:
       semana:
