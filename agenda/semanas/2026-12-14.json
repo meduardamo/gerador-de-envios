@@ -5005,7 +5005,7 @@
    "rotulo": "Deliberação do plano de trabalho",
    "titulo": "Deliberação do plano de trabalho",
    "tituloLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/2848/reuniao/15161",
-   "ementa": "Leitura e deliberação do plano de trabalho da Subcomissão Permanente do Plano Nacional de Educação",
+   "ementa": "Leitura e deliberação do plano de trabalho da Subcomissão Permanente do Plano Nacional de Educação.",
    "convidados": []
   },
   {
@@ -5264,10 +5264,10 @@
    "tituloLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/1956/reuniao/15166",
    "ementa": "Apurar possíveis fraudes estruturadas no pagamento de benefícios previdenciários e na contratação de créditos consignados, especialmente no que se refere a eventuais esquemas de desvio de recursos, concessões irregulares, manipulação de cadastros, intermediação indevida junto a órgãos da administração pública federal e movimentações financeiras atípicas associadas a operadores privados eventualmente vinculados ao esquema em cumprimento ao Plano de Execução aprovado no relatório prévio apresentado à Proposta de Fiscalização e Controle nº 2, de 2026.",
    "convidados": [
+    "Rodrigo Otávio Coelho Hildebrand, Diretor de Análise de Dados em Benefícios Sociais (Dibes) da Unidade de Auditoria Especializada em Previdência, Assistência e Trabalho (AudBenefícios) do Tribunal de Contas da União - TCU",
     "Representante da Controladoria-Geral da União - CGU",
     "Representante da Advocacia-Geral da União - AGU",
     "Representante da Procuradoria-Geral da República - PGR",
-    "Rodrigo Otávio Coelho Hildebrand, Diretor de Análise de Dados em Benefícios Sociais (Dibes) da Unidade de Auditoria Especializada em Previdência, Assistência e Trabalho (AudBenefícios) do Tribunal de Contas da União - TCU",
     "Representante da Polícia Federal - PF",
     "Representante do Instituto Nacional do Seguro Social - INSS",
     "Representante da Empresa de Tecnologia e Informações da Previdência S.A - Dataprev"
@@ -5743,7 +5743,7 @@
    "tituloLink": "https://legis.senado.leg.br/atividade/comissoes/comissao/1774/reuniao/15158",
    "ementa": "Debater o enfrentamento à violência vicária no Brasil.",
    "convidados": [
-    "Márcia Helena Carvalho Lopes, Ministra de Estado das Mulheres",
+    "Lilian Tavares, Coordenadora de Acesso à Justiça/SENEV",
     "Luiz Edson Fachin, Presidente do Conselho Nacional de Justiça",
     "Deila do Nascimento Martins Cavalcanti, Presidente do Conselho Nacional dos Direitos da Criança e do Adolescente (CONANDA)",
     "Adriana Ramos de Mello, Desembargadora e Coordenadora da Coordenadoria Estadual da Mulher em Situação de Violência Doméstica e Familiar (COEM/TJRJ)",
@@ -5752,7 +5752,8 @@
     "Sonia Vaccaro, Psicóloga Clínica e Perita Judicial",
     "Adalgiza Maria Aguiar Hortêncio de Medeiros, Promotora de Justiça e Coordenadora do Núcleo de Gênero do Ministério Público do Distrito Federal e Territórios (MPDFT)",
     "Vanessa Hacon, Representante do Coletivo Mães na Luta",
-    "Kaline Albuquerque, Assistente Social e vítima de violência vicária"
+    "Kaline Albuquerque, Assistente Social e vítima de violência vicária",
+    "Ana Maria Brayner Iencarelli, Presidente da ONG Vozes de Anjos"
    ]
   },
   {
@@ -11777,7 +11778,7 @@
   }
  ],
  "erros": [],
- "coletadoEm": "15/12 07:45",
+ "coletadoEm": "15/12 09:00",
  "idsSegunda": [
   "CD-85719",
   "CD-85633",
