@@ -1,0 +1,54 @@
+name: Sincronizar DataPolicy
+
+on:
+  schedule:
+    - cron: "0 10 * * 1"   # segunda-feira, 7h em Brasília (antes da Síntese)
+  workflow_dispatch:
+    inputs:
+      area:
+        description: "Área a sincronizar (todas, saude, educacao)"
+        required: false
+        default: "todas"
+      dry_run:
+        description: "Simular sem gravar na planilha"
+        type: boolean
+        required: false
+        default: false
+      incluir_fmcsv:
+        description: "Incluir FMCSV (lista completa sem filtro de subtemas)"
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  sincronizar:
+    runs-on: ubuntu-latest
+    env:
+      DATAPOLICY_TOKEN: ${{ secrets.DATAPOLICY_TOKEN }}
+      DATAPOLICY_REFRESH_TOKEN: ${{ secrets.DATAPOLICY_REFRESH_TOKEN }}
+      DATAPOLICY_CLIENT_ID: ${{ secrets.DATAPOLICY_CLIENT_ID }}
+      DATAPOLICY_CLIENT_SECRET: ${{ secrets.DATAPOLICY_CLIENT_SECRET }}
+      AGENDA_SHEET_ID: ${{ secrets.AGENDA_SHEET_ID }}
+      GOOGLE_SHEETS_CREDS: ${{ secrets.GOOGLE_SHEETS_CREDS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verifica credenciais do DataPolicy
+        id: check
+        run: |
+          if [ -z "$DATAPOLICY_TOKEN" ] && [ -z "$DATAPOLICY_REFRESH_TOKEN" ]; then
+            echo "::notice::DATAPOLICY_TOKEN/DATAPOLICY_REFRESH_TOKEN ainda não configurados nos Secrets; sincronização ignorada."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.skip != 'true'
+        run: pip install requests gspread google-auth pandas openpyxl xlrd
+      - if: steps.check.outputs.skip != 'true'
+        run: |
+          FLAGS=""
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then FLAGS="$FLAGS --dry-run"; fi
+          if [ "${{ github.event.inputs.incluir_fmcsv }}" = "true" ]; then FLAGS="$FLAGS --incluir-fmcsv"; fi
+          python datapolicy_sync.py mcp --area "${{ github.event.inputs.area || 'todas' }}" $FLAGS
