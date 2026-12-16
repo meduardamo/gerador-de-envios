@@ -61,7 +61,7 @@ label:has(input[role="switch"]) p { text-transform: none !important; letter-spac
 [data-testid="stFileUploaderDropzoneInstructions"] span { font-size: 0 !important; }
 [data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "Arraste aqui ou clique, até 200 MB"; font-size: 13px; }
 .st-key-sint_div_arq [data-testid="stFileUploaderDropzoneInstructions"] span::after, div[class*="st-key-sint_div_arq_"] [data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "Arraste aqui ou clique: Word ou PDF, até 200 MB"; }
-div[class*="st-key-xls_"] [data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "Arraste aqui ou clique: XLS ou XLSX, até 200 MB"; }
+div[class*="st-key-xls_"] [data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "Arraste aqui ou clique: XLSX ou CSV, até 200 MB"; }
 
 /* cabeçalho */
 .st-key-sx_barra { align-items: flex-end; gap: 28px !important; margin-bottom: 6px; }
@@ -1694,7 +1694,7 @@ for c, tab in zip(abas, tabs):
                     if xls is not None and SS.get(f"xls_lido_{c}") != (xls.name, xls.size):
                         try:
                             ja = {m["proposicao"].upper() for m in (movs_por_cli or {}).get(c, [])}
-                            extra = [m for m in ss.ler_movimentacoes(xls.getvalue(), xls.name)
+                            extra = [m for m in ss.ler_movimentacoes(xls.getvalue(), xls.name, INI, FIM)
                                      if m["proposicao"].upper() not in ja]
                             SS.setdefault("sint_movs_xls", {})[c] = extra
                             SS[f"xls_lido_{c}"] = (xls.name, xls.size)

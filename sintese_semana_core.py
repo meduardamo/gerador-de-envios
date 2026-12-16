@@ -1888,10 +1888,13 @@ def _data_mov_br(txt: str) -> str:
     return f"{d.day}/{d.month}/{d.year}" if d else txt
 
 
-def ler_movimentacoes(dados: bytes, nome: str) -> list[dict]:
+def ler_movimentacoes(dados: bytes, nome: str, ini: dt.date | None = None,
+                      fim: dt.date | None = None) -> list[dict]:
     """Lê XLSX/CSV do DataPolicy ou XLS/XLSX legado do Inteligov.
 
     O cabeçalho é localizado pelo nome das colunas (os exports têm linha de título antes).
+    O export do DataPolicy traz todas as proposições do contexto com a última tramitação de
+    qualquer data; com ini e fim, só entra o que andou na semana.
     """
     import pandas as pd
     if (nome or "").lower().endswith(".csv"):
@@ -1971,12 +1974,17 @@ def ler_movimentacoes(dados: bytes, nome: str) -> list[dict]:
         if not org and c_org_casa and c_org_casa != c_org:
             org = _limpar_celula(r.get(c_org_casa, ""))
         aut = _autor_datapolicy(_limpar_celula(r.get(c_aut, ""))) if c_aut else ""
+        data_txt = _limpar_celula(r.get(c_dt, "")) if c_dt else ""
+        if ini and fim:
+            d_mov = _data_flex(data_txt.split()[0]) if data_txt else None
+            if not d_mov or not ini <= d_mov <= fim:
+                continue
         out.append({
             "proposicao": ident,
             "ementa": _limpar_celula(r.get(c_em, "")) if c_em else "",
             "autor": aut,
             "relator": _limpar_celula(r.get(c_rel, "")) if c_rel else "",
-            "data": _data_mov_br(_limpar_celula(r.get(c_dt, ""))) if c_dt else "",
+            "data": _data_mov_br(data_txt),
             "orgao": org,
             "andamento": _limpar_celula(r.get(c_and, "")) if c_and else "",
             "link": link,

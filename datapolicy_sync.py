@@ -84,7 +84,9 @@ def extrair_casa_e_id(link: str, proposicao: str = "", orgao: str = "",
         return "Câmara dos Deputados", m_cam.group(1)
     m_sen = re.search(r"senado\.leg\.br/.*/materia/(\d+)", url)
     if m_sen:
-        return "Senado Federal", m_sen.group(1)
+        id_proc = processo_senado(m_sen.group(1))
+        if id_proc:
+            return "Senado Federal", id_proc
     if resolver_api and proposicao:
         return ss.casa_e_id(proposicao)
     org_l = (orgao or "").lower()
@@ -93,6 +95,21 @@ def extrair_casa_e_id(link: str, proposicao: str = "", orgao: str = "",
     if "câmara" in org_l or "camara" in org_l:
         return "Câmara dos Deputados", ""
     return "", ""
+
+
+_PROCESSO_SENADO: dict[str, str] = {}
+
+
+def processo_senado(codigo_materia: str) -> str:
+    """Código da matéria (link do Senado e id_fonte do DataPolicy) -> id do processo, que é o que
+    a aba guarda e o que ss._mov_senado consulta em /processo/{id}."""
+    if codigo_materia not in _PROCESSO_SENADO:
+        try:
+            r = ss._get(f"{ss.SENADO}/processo", codigoMateria=codigo_materia) or []
+        except Exception:  # noqa: BLE001
+            r = []
+        _PROCESSO_SENADO[codigo_materia] = str(r[0]["id"]) if r and r[0].get("id") else ""
+    return _PROCESSO_SENADO[codigo_materia]
 
 
 def _normalizar_proposicao(texto: str) -> str:
@@ -158,7 +175,7 @@ def extrair_linhas_arquivo(dados: bytes, nome: str, cliente_padrao: str | None =
             continue
         link = ss._limpar_celula(r.get(c_link, "")) if c_link else ""
         org = ss._limpar_celula(r.get(c_org, "")) if c_org else ""
-        casa, id_ = extrair_casa_e_id(link, prop, org, resolver_api=resolver_api)
+        casa, id_ = extrair_casa_e_id(link, prop, org, resolver_api=True)
         por_aba.setdefault(aba_do_cliente(cli), []).append((cli, prop, casa, id_))
     return por_aba
 
@@ -273,89 +290,45 @@ class ClienteMCP:
             return {"raw_text": junto}
 
 
-def _escolher_parametro(schema: dict, *candidatos: str) -> str | None:
-    props = (schema or {}).get("properties") or {}
-    lower_map = {k.lower(): k for k in props}
-    for cand in candidatos:
-        if cand.lower() in lower_map:
-            return lower_map[cand.lower()]
-    return None
-
-
-def _extrair_lista_proposicoes(payload: Any) -> tuple[list[dict], str | None, bool]:
-    if isinstance(payload, list):
-        return payload, None, False
-    if not isinstance(payload, dict):
-        return [], None, False
-    lista = []
-    for k in ("proposicoes", "items", "resultados", "data", "dados"):
-        if isinstance(payload.get(k), list):
-            lista = payload[k]
-            break
-    prox = payload.get("next_cursor") or payload.get("nextCursor") or payload.get("cursor")
-    tem_mais = bool(payload.get("has_more") or payload.get("hasMore") or prox)
-    return lista, prox, tem_mais
-
-
 def _linha_de_item_mcp(cliente: str, item: dict, resolver_api: bool = False) -> tuple[str, str, str, str] | None:
-    prop = (
-        item.get("nome") or item.get("proposicao") or item.get("identificacao") or item.get("titulo") or ""
-    )
-    if not prop and item.get("sigla") and item.get("numero") and item.get("ano"):
-        prop = f"{item['sigla']} {item['numero']}/{item['ano']}"
+    prop = item.get("nome") or ""
+    if not prop and item.get("sigla_tipo") and item.get("numero") and item.get("ano"):
+        prop = f"{item['sigla_tipo']} {item['numero']}/{item['ano']}"
     prop = _normalizar_proposicao(str(prop))
     if not prop:
         return None
-    link = str(item.get("link") or item.get("link_proposicao") or item.get("url") or "")
-    orgao = str(item.get("orgao") or item.get("casa") or "")
-    casa, id_ = extrair_casa_e_id(link, prop, orgao, resolver_api=resolver_api)
-    if not id_ and item.get("id_proposicao"):
-        id_ = str(item["id_proposicao"])
+    link = str(item.get("url") or item.get("link") or "")
+    fonte = str(item.get("fonte") or "")
+    id_fonte = str(item.get("id_fonte") or "")
+    if fonte.startswith("Câmara") and id_fonte:
+        return cliente, prop, "Câmara dos Deputados", id_fonte
+    if fonte.startswith("Senado") and id_fonte:
+        id_proc = processo_senado(id_fonte)
+        if id_proc:
+            return cliente, prop, "Senado Federal", id_proc
+    casa, id_ = extrair_casa_e_id(link, prop, fonte, resolver_api=True)
     return cliente, prop, casa, id_
 
 
 def buscar_proposicoes_contexto(mcp: ClienteMCP, cliente: str, contexto_id: int,
                                 resolver_api: bool = False) -> list[tuple[str, str, str, str]]:
-    """Lista proposições seguidas de um contexto via `proposicoes_seguidas` (com paginação)."""
-    tools = mcp.tools()
-    schema = (tools.get("proposicoes_seguidas") or {}).get("inputSchema") or {}
-    p_ctx = _escolher_parametro(schema, "contexto_id", "context_id", "id_contexto", "contexto") or "contexto_id"
-    p_cursor = _escolher_parametro(schema, "cursor", "next_cursor")
-    p_page = _escolher_parametro(schema, "pagina", "page")
-    p_limit = _escolher_parametro(schema, "limite", "limit", "per_page", "tamanho")
+    """Lista as proposições seguidas de um contexto via `proposicoes_seguidas`, todas as páginas.
 
+    Resposta: {resultados: [{nome, url, fonte, id_fonte, ...}], pagina, total_paginas}."""
     linhas, vistos = [], set()
-    cursor, pagina = None, 1
-    while True:
-        args: dict[str, Any] = {p_ctx: contexto_id}
-        if p_limit:
-            args[p_limit] = 200
-        if cursor and p_cursor:
-            args[p_cursor] = cursor
-        elif p_page and pagina > 1:
-            args[p_page] = pagina
-        payload = mcp.chamar("proposicoes_seguidas", args)
-        itens, prox, tem_mais = _extrair_lista_proposicoes(payload)
-        if not itens:
-            break
-        novos_lote = 0
-        for it in itens:
+    pagina, total = 1, 1
+    while pagina <= total:
+        payload = mcp.chamar("proposicoes_seguidas",
+                             {"id_contexto": contexto_id, "pagina": pagina, "tamanho_pagina": 100})
+        if not isinstance(payload, dict) or not isinstance(payload.get("resultados"), list):
+            raise RuntimeError(f"Resposta inesperada de proposicoes_seguidas ({cliente}): {str(payload)[:300]}")
+        total = int(payload.get("total_paginas") or 1)
+        for it in payload["resultados"]:
             linha = _linha_de_item_mcp(cliente, it, resolver_api=resolver_api) if isinstance(it, dict) else None
-            if not linha:
-                continue
-            chave = (linha[0], linha[1].upper())
-            if chave not in vistos:
-                vistos.add(chave)
+            if linha and (linha[0], linha[1].upper()) not in vistos:
+                vistos.add((linha[0], linha[1].upper()))
                 linhas.append(linha)
-                novos_lote += 1
-        if prox and p_cursor:
-            cursor = prox
-        elif tem_mais and p_page and novos_lote:
-            pagina += 1
-        elif p_page and novos_lote and len(itens) >= 100 and prox is None and not p_cursor:
-            pagina += 1
-        else:
-            break
+        pagina += 1
     return linhas
 
 
