@@ -15523,12 +15523,8 @@
    "ementa": "Celebrar os 40 anos do Sindicato das Indústrias da Informação do Distrito Federal (Sinfor-DF)."
   }
  ],
- "erros": [
-  "Câmara: HTTPSConnectionPool(host='dadosabertos.camara.leg.br', port=443): Max retries exceeded with url: /api/v2/eventos?dataInicio=2026-12-14&dataFim=2026-12-18&itens=100&ordem=ASC&ordenarPor=dataHoraInicio (Caused by ConnectTimeoutError(<HTTPSConnection(host='dadosabertos.camara.leg.br', port=443) at 0x75ce774abe90>, 'Connection to dadosabertos.camara.leg.br timed out. (connect timeout=30)')) (mantida a pauta da coleta de 16/12 04:57)",
-  "Senado (comissões): HTTPSConnectionPool(host='legis.senado.leg.br', port=443): Max retries exceeded with url: /dadosabertos/comissao/agenda/20261214/20261218.json (Caused by ConnectTimeoutError(<HTTPSConnection(host='legis.senado.leg.br', port=443) at 0x75ce774d8830>, 'Connection to legis.senado.leg.br timed out. (connect timeout=30)')) (mantida a pauta da coleta de 16/12 04:57)",
-  "Senado (plenário): HTTPSConnectionPool(host='legis.senado.leg.br', port=443): Max retries exceeded with url: /dadosabertos/plenario/agenda/dia/20261214.json (Caused by ConnectTimeoutError(<HTTPSConnection(host='legis.senado.leg.br', port=443) at 0x75ce774abc80>, 'Connection to legis.senado.leg.br timed out. (connect timeout=30)')) (mantida a pauta da coleta de 16/12 04:57)"
- ],
- "coletadoEm": "16/12 06:23",
+ "erros": [],
+ "coletadoEm": "16/12 07:00",
  "idsSegunda": [
   "CD-85719",
   "CD-85633",
