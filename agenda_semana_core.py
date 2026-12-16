@@ -745,6 +745,8 @@ def _item_xml(d: _Doc, it: dict) -> list[str]:
             out.append(_rotulado(d, "Relatoria", it["relator"]))
         if it.get("parecer"):
             out.append(_rotulado(d, "Parecer", it["parecer"], it.get("parecerLink")))
+        if it.get("clientesGeral"):
+            out.append(_rotulado(d, "Clientes", it["clientesGeral"]))
         if it.get("convidados"):
             out.append(d.recuo(d.run("Convidados:", F + B + S9)))
             out += _lista_convidados(d, it["convidados"])
@@ -757,6 +759,8 @@ def _item_xml(d: _Doc, it: dict) -> list[str]:
         if it.get("ementa") and it["ementa"] != it["titulo"]:
             txt += d.run(" - " + it["ementa"])
         out = [d.p(txt)]
+    if it.get("clientesGeral"):
+        out.append(d.p(d.run("Clientes: ", F + B + S9) + d.run(it["clientesGeral"])))
     if it.get("descricao"):
         out.append(d.p())
         for tipo, linha in linhas_descricao(it["descricao"]):
@@ -952,3 +956,25 @@ def gerar_pacote(modelo: bytes, semana: dict, selecao: dict[str, list[str]],
             contagem[cli] = len(itens)
             z.writestr(nome, arquivos[nome])
     return buf.getvalue(), arquivos, contagem
+
+
+GERAL = "Todos os clientes"
+
+
+def gerar_geral(modelo: bytes, semana: dict, selecao: dict[str, list[str]],
+                so_ids: set[str] | None = None, atualizacao: str = "") -> tuple[str, bytes, int] | None:
+    """Um .docx com tudo o que foi marcado para algum cliente, de todas as áreas, para uso interno
+    (pedido da Leka, 16/12/2026). Cada item diz para quais clientes foi marcado. Sai sem texto de
+    abertura, que é de cada área. Mesmas regras do pacote: reunião cancelada fica fora e, na
+    atualização, só os itens novos e os dias que têm algum deles."""
+    itens = []
+    for i in semana["itens"]:
+        clis = [c for c in CLIENTES if c in selecao.get(i["id"], [])]
+        if clis and not i.get("situacao") and (so_ids is None or i["id"] in so_ids):
+            itens.append({**i, "clientesGeral": ", ".join(clis)})
+    if not itens:
+        return None
+    dias = [d for d in semana["dias"] if any(i["dia"] == d for i in itens)] if so_ids is not None else semana["dias"]
+    nome = nome_arquivo(GERAL, semana["dias"], atualizacao)
+    dados = gerar_docx(modelo, GERAL, semana["periodo"] + (" | Atualização" if atualizacao else ""), dias, itens)
+    return nome, dados, len(itens)

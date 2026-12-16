@@ -699,6 +699,15 @@ if pacote_pronto:
                                     mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                                     icon=":material/download:", key=f"ag_baixar_{cli}",
                                     help=f"{_plural(n, 'item', 'itens')} no Word de {cli}")
+        geral = st.session_state.get("ag_geral")
+        if geral:
+            nome_g, dados_g, n_g = geral
+            explica("Para uso interno, fora do zip: tudo o que a equipe marcou na semana, de todas as áreas, "
+                    "com os clientes de cada item.")
+            st.download_button(f"Todos os clientes ({n_g})", data=dados_g, file_name=nome_g,
+                               mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                               icon=":material/download:", key="ag_baixar_geral",
+                               help=f"{_plural(n_g, 'item', 'itens')} no Word com todos os clientes")
 
 
 # ── texto de abertura e Poder Executivo ──────────────────────────────────────
@@ -1073,6 +1082,9 @@ if salvar or gerar:
                                                          abertura=abertura)
             if contagem:
                 st.session_state["ag_pacote"] = (sid, area, pacote, arquivos, contagem, atualizacao)
+                st.session_state["ag_geral"] = ag.gerar_geral(MODELO.read_bytes(), semana_toda, selecao,
+                                                              so_ids=novos if so_novos else None,
+                                                              atualizacao=atualizacao)
             sairam = [i["titulo"] for i in itens if i.get("situacao") and _da_area(selecao.get(i["id"]), area)]
             if sairam:
                 msgs.append(("info", f"Ficaram fora do Word por reunião cancelada ou adiada: {_lista_e(sairam)}."))
