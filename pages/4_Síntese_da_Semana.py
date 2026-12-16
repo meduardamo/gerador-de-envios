@@ -144,7 +144,7 @@ p.sx-semcli { font-size: 12px !important; color: #6A6A66 !important; margin: 0 !
 .st-key-sx_visao { margin: 10px 0 4px; }
 .st-key-sx_vigia { background: #FFF8E8; border: 1px solid #EAD9B0; border-radius: 8px; padding: 6px 12px; margin: 6px 0; }
 
-/* expansores (notícias por seção, XLS do Inteligov) */
+/* expansores (notícias por seção, planilha do DataPolicy) */
 [data-testid="stExpander"] details { border: 1px solid #DADAD4 !important; border-radius: 8px !important; background: #fff !important; }
 [data-testid="stExpander"] summary p { font-size: 13px !important; font-weight: 600 !important; color: #192D4E !important; }
 .st-key-sb_falha [data-testid="stExpander"] details { border-color: #E8C9B5 !important; background: #FBF4EF !important; }
@@ -1100,7 +1100,7 @@ if AGENDA_SHEET_ID:
         st.warning(
             f"**Câmara dos Deputados indisponível ({err_c}):** a API pública da Câmara não respondeu "
             "e suas movimentações não puderam ser verificadas nesta rodada. As do Senado foram carregadas normalmente. "
-            "Para incluir movimentações da Câmara, use a opção **Acrescentar do Inteligov (XLS)** na aba de cada cliente."
+            "Para incluir movimentações da Câmara, use a opção **Acrescentar do DataPolicy (XLSX/CSV)** na aba de cada cliente."
         )
         if st.button("Consultar a Câmara de novo", icon=":material/refresh:", key="sx_camara_de_novo"):
             _movs_da_semana.clear()
@@ -1108,7 +1108,7 @@ if AGENDA_SHEET_ID:
     elif (movs_por_cli or {}).get(ss.SEM_RESPOSTA):
         n_sr = len(movs_por_cli[ss.SEM_RESPOSTA])
         st.warning(f"{plural(n_sr, 'proposição acompanhada não respondeu', 'proposições acompanhadas não responderam')} "
-                   "na Câmara ou no Senado e pode faltar na tabela de movimentações. Confira no XLS do Inteligov.")
+                   "na Câmara ou no Senado e pode faltar na tabela de movimentações. Confira no DataPolicy.")
         if st.button("Consultar de novo", icon=":material/refresh:", key="sx_sem_resposta_de_novo"):
             _movs_da_semana.clear()
             st.rerun()
@@ -1656,21 +1656,21 @@ for c, tab in zip(abas, tabs):
                   f'<p class="sx-ementa">{esc(p["ementa"])}</p>'
                   + (f'<p class="sx-meta">Autoria: {esc(p["autor"])}</p>' if p.get("autor") else ""), valor=not duvida)
 
-        url_m = ss.url_matriz_inteligov(c, INI, FIM)
+        url_m = ss.url_datapolicy(c)
         secao("Movimentações da semana", plural(len(movs_c), "proposição", "proposições") if movs_c else "", COR["movs"],
-              "Último andamento da semana de cada proposição que o cliente acompanha, consultado na Câmara e no Senado. "
-              "A lista de acompanhadas veio da Matriz do Inteligov.", menor=True)
+              "Último andamento da semana de cada proposição que o cliente acompanha, consultado na Câmara e no Senado.",
+              menor=True)
         if c == "Desiderata":
             vazio("Proposições do Desiderata são de Niterói e do RJ; entram à mão.")
         else:
             if url_m:
                 st.markdown(f'<p class="eg-explica">Fonte: Câmara e Senado, <a href="{url_m}" target="_blank">'
-                            'conferir na Matriz do Inteligov</a></p>', unsafe_allow_html=True)
+                            'conferir no DataPolicy</a></p>', unsafe_allow_html=True)
             if movs_por_cli is None:
                 vazio("Não consegui consultar a Câmara e o Senado agora.")
             elif not movs_c:
                 if (movs_por_cli or {}).get(ss.ERRO_CAMARA):
-                    vazio(f"Nenhuma proposição do Senado andou na semana. (A API da Câmara estava indisponível: {movs_por_cli[ss.ERRO_CAMARA]}; use o XLS do Inteligov abaixo se precisar das movimentações da Câmara).")
+                    vazio(f"Nenhuma proposição do Senado andou na semana. (A API da Câmara estava indisponível: {movs_por_cli[ss.ERRO_CAMARA]}; use a planilha do DataPolicy abaixo se precisar das movimentações da Câmara).")
                 else:
                     vazio("Nenhuma proposição acompanhada andou na semana.")
             for km, m in zip(_k_movs(c, movs_c), movs_c):
@@ -1685,11 +1685,11 @@ for c, tab in zip(abas, tabs):
                       f'<p class="sx-and"><span>Andamento</span>{esc(m.get("andamento", ""))}</p>'
                       + (f'<p class="sx-meta">{quem}</p>' if quem else ""), valor=not ss.mov_rotina(m))
             if url_m:
-                with st.expander("Acrescentar do Inteligov (XLS)"):
-                    st.markdown(f'<p class="eg-explica">Se faltar alguma, abra a <a href="{url_m}" target="_blank">'
-                                'Matriz já filtrada</a>, clique em XLS e suba o arquivo. O que já está acima '
+                with st.expander("Acrescentar do DataPolicy (XLSX/CSV)"):
+                    st.markdown(f'<p class="eg-explica">Se faltar alguma, abra o <a href="{url_m}" target="_blank">'
+                                'painel do DataPolicy</a>, exporte em Excel ou CSV e suba o arquivo. O que já está acima '
                                 'não se repete.</p>', unsafe_allow_html=True)
-                    xls = st.file_uploader("XLS do Inteligov", type=["xls", "xlsx"], key=f"xls_{c}",
+                    xls = st.file_uploader("Planilha do DataPolicy", type=["xls", "xlsx", "csv"], key=f"xls_{c}",
                                            label_visibility="collapsed")
                     if xls is not None and SS.get(f"xls_lido_{c}") != (xls.name, xls.size):
                         try:

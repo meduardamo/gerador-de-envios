@@ -4,8 +4,8 @@ Entrada: o doc "Divisão semanal - Saúde" baixado em .docx ou .pdf (links agrup
 tema, tabela NOVAS PROPOSIÇÕES com a coluna Cliente). Cada notícia é baixada e lida;
 o Gemini faz uma chamada por cliente, só com a fatia da matriz temática daquele cliente,
 e devolve os bullets. Movimentações da semana: proposições acompanhadas (aba
-"Acompanhadas") consultadas nas APIs da Câmara e do Senado, com o XLS da Matriz do
-Inteligov como complemento. DOU: aba do cliente na planilha da raspagem.
+"Acompanhadas") consultadas nas APIs da Câmara e do Senado, com planilha do
+DataPolicy (ou XLS legado do Inteligov) como complemento. DOU: aba do cliente na planilha da raspagem.
 
 Saída: um .docx por cliente no modelo das sínteses enviadas (UNFPA para todos, IDEC por
 área) e o corpo do email em HTML para colar no Wix.
@@ -107,18 +107,18 @@ Mudanças no ECA: Infinis.
 Orçamento e financiamento de políticas para primeira infância, crianças e adolescentes: Infinis.
 """.strip()
 
-# chave curta da matriz -> nome no título do Word, código do cliente no Inteligov, aba do DOU
+# chave curta da matriz -> nome no título do Word, id do contexto no DataPolicy, aba do DOU
 CLIENTES = {
-    "Cactus":     {"titulo": "Cactus", "inteligov": 3428, "dou": "Cactus"},
-    "UNFPA":      {"titulo": "UNFPA", "inteligov": 3583, "dou": "UNFPA"},
-    "IDEC":       {"titulo": "IDEC", "inteligov": 3426, "dou": "IDEC"},
-    "IEPS":       {"titulo": "IEPS", "inteligov": 3424, "dou": "IEPS"},
-    "Vital":      {"titulo": "Vital Strategies", "inteligov": 3423, "dou": "Vital Strategies"},
-    "Umane":      {"titulo": "Umane", "inteligov": 3425, "dou": "Umane"},
-    "Infinis":    {"titulo": "Infinis", "inteligov": 3534, "dou": "Infinis"},
-    "Coletivo":   {"titulo": "Coletivo Feminista", "inteligov": 3528, "dou": "Coletivo Feminista"},
-    "ASBAI":      {"titulo": "ASBAI", "inteligov": 3540, "dou": "ASBAI", "quinzenal": True},
-    "Desiderata": {"titulo": "Instituto Desiderata", "inteligov": None, "dou": "Desiderata", "quinzenal": True},
+    "Cactus":     {"titulo": "Cactus", "datapolicy": 12041, "dou": "Cactus"},
+    "UNFPA":      {"titulo": "UNFPA", "datapolicy": 12055, "dou": "UNFPA"},
+    "IDEC":       {"titulo": "IDEC", "datapolicy": 12045, "dou": "IDEC"},
+    "IEPS":       {"titulo": "IEPS", "datapolicy": 12047, "dou": "IEPS"},
+    "Vital":      {"titulo": "Vital Strategies", "datapolicy": 12059, "dou": "Vital Strategies"},
+    "Umane":      {"titulo": "Umane", "datapolicy": 12057, "dou": "Umane"},
+    "Infinis":    {"titulo": "Infinis", "datapolicy": 12049, "dou": "Infinis"},
+    "Coletivo":   {"titulo": "Coletivo Feminista", "datapolicy": 12043, "dou": "Coletivo Feminista"},
+    "ASBAI":      {"titulo": "ASBAI", "datapolicy": 12039, "dou": "ASBAI", "quinzenal": True},
+    "Desiderata": {"titulo": "Instituto Desiderata", "datapolicy": None, "dou": "Desiderata", "quinzenal": True},
 }
 
 # IDEC não usa Executivo/Legislativo: o corpo vai por área (síntese de 26 a 30/10/2026)
@@ -186,7 +186,7 @@ def _clientes_por_espaco(p: str, com_todos: bool) -> list[tuple[str, bool]]:
     for w in s.split():
         nome = re.sub(r"[?.()*]", "", w).lower()
         if nome == "todos" and com_todos:
-            out += [] if "?" in w else [(c, False) for c, v in CLIENTES.items() if v["inteligov"]]
+            out += [] if "?" in w else [(c, False) for c, v in CLIENTES.items() if v.get("datapolicy")]
         elif nome in _APELIDOS:
             out.append((_APELIDOS[nome], "?" in w))
         elif nome:
@@ -1602,8 +1602,8 @@ def unificar_por_noticia(bullets: dict[str, list[dict]], urls: set[str] | None =
 
 
 # ─── Movimentações (proposições acompanhadas + APIs da Câmara e do Senado) ────
-# A lista de acompanhadas fica na aba "Acompanhadas" da planilha da Agenda (veio da
-# Matriz do Inteligov em 5/11/2026; as novas proposições da Divisão entram sozinhas).
+# A lista de acompanhadas fica na aba "Acompanhadas" da planilha da Agenda (base inicial
+# do Inteligov em 5/11/2026; novas da Divisão entram sozinhas; migração para o DataPolicy).
 # Toda semana a tramitação de cada uma é consultada nas APIs abertas.
 ABA_ACOMP = "Acompanhadas"
 CAB_ACOMP = ["Cliente", "Proposição", "Casa", "ID na Casa", "Origem", "Incluída em"]
@@ -1851,57 +1851,136 @@ def movimentacoes_semana(acomp: list[dict], ini: dt.date, fim: dt.date, workers:
     return out
 
 
-# ─── Inteligov (conferência e complemento) ───────────────────────────────────
-def url_matriz_inteligov(cliente: str, ini: dt.date, fim: dt.date) -> str | None:
-    cod = CLIENTES[cliente].get("inteligov")
-    if not cod:
+# ─── DataPolicy (conferência e complemento) ──────────────────────────────────
+def url_datapolicy(cliente: str) -> str | None:
+    if not CLIENTES[cliente].get("datapolicy"):
         return None
-    return (f"https://app.inteligov.com.br/beta/proposicoes?cf=t&fcl%5B%5D={cod}"
-            f"&bsd={ini:%d/%m/%Y}&bed={fim:%d/%m/%Y}")
+    return "https://app.datapolicy.co/dashboard/general"
+
+
+def url_matriz_inteligov(cliente: str, ini: dt.date, fim: dt.date) -> str | None:
+    return url_datapolicy(cliente)
+
+
+def _limpar_celula(val) -> str:
+    s = "" if val is None else str(val).strip()
+    return "" if s in ("-", "nan", "None") else s
+
+
+def _autor_datapolicy(txt: str) -> str:
+    """'Cleber Verde - MA - MDB' -> 'Cleber Verde (MDB/MA)'; 'Câmara dos Deputados -  -' -> 'Câmara dos Deputados'."""
+    t = re.sub(r"\s+", " ", txt).strip()
+    if not t:
+        return ""
+    partes = [re.sub(r"\s*-\s*$", "", p).strip() for p in t.split(" - ")]
+    if len(partes) == 3:
+        nome, uf, partido = partes
+        if partido and uf:
+            return f"{nome} ({partido}/{uf})"
+        if partido or uf:
+            return f"{nome} ({partido or uf})"
+        return nome
+    return t.rstrip(" -")
+
+
+def _data_mov_br(txt: str) -> str:
+    d = _data_flex(txt.split()[0]) if txt else None
+    return f"{d.day}/{d.month}/{d.year}" if d else txt
 
 
 def ler_movimentacoes(dados: bytes, nome: str) -> list[dict]:
-    """Lê o XLS/XLSX exportado da Matriz de monitoramento do Inteligov.
+    """Lê XLSX/CSV do DataPolicy ou XLS/XLSX legado do Inteligov.
 
-    O cabeçalho é localizado pelo nome das colunas (o export tem linhas de título antes).
+    O cabeçalho é localizado pelo nome das colunas (os exports têm linha de título antes).
     """
     import pandas as pd
-    try:
-        bruto = pd.read_excel(io.BytesIO(dados), header=None, dtype=str)
-    except Exception:  # noqa: BLE001
-        # alguns ".xls" de sistema web são HTML com extensão de planilha
-        bruto = pd.read_html(io.BytesIO(dados), header=None)[0].astype(str)
+    if (nome or "").lower().endswith(".csv"):
+        bruto = None
+        for enc in ("utf-8-sig", "utf-8", "latin-1"):
+            try:
+                bruto = pd.read_csv(io.BytesIO(dados), header=None, dtype=str, sep=None,
+                                    engine="python", encoding=enc)
+                break
+            except Exception:  # noqa: BLE001
+                continue
+        if bruto is None:
+            raise ValueError("Não consegui ler o CSV.")
+    else:
+        try:
+            bruto = pd.read_excel(io.BytesIO(dados), header=None, dtype=str)
+        except Exception:  # noqa: BLE001
+            # alguns ".xls" de sistema web são HTML com extensão de planilha
+            bruto = pd.read_html(io.BytesIO(dados), header=None)[0].astype(str)
     linha_cab = 0
     for i in range(min(15, len(bruto))):
         vals = " | ".join(str(v).lower() for v in bruto.iloc[i].tolist())
-        if "ementa" in vals and ("identifica" in vals or "proposi" in vals):
+        if ("ementa" in vals and ("identifica" in vals or "nome" in vals or "proposi" in vals)) or (
+            ("órgão" in vals or "orgao" in vals) and ("tramita" in vals or "andamento" in vals)
+        ):
             linha_cab = i
             break
     df = bruto.iloc[linha_cab + 1:].copy()
     df.columns = [str(c).strip() for c in bruto.iloc[linha_cab].tolist()]
     df = df.fillna("")
+    cols_lower = {c: c.lower() for c in df.columns}
 
-    def col(*nomes):
-        for c in df.columns:
-            if any(n in c.lower() for n in nomes):
-                return c
+    def col(*exatos, conter=(), evitar=()):
+        for alvo in exatos:
+            for c, cl in cols_lower.items():
+                if cl == alvo:
+                    return c
+        for alvo in conter:
+            for c, cl in cols_lower.items():
+                if alvo in cl and not any(ev in cl for ev in evitar):
+                    return c
         return None
 
-    c_id, c_em, c_aut = col("identifica", "proposi"), col("ementa"), col("autor")
-    c_rel = col("relator")
-    c_and = col("último andamento", "ultimo andamento", "andamento", "tramita")
-    c_dt = col("data do último", "data do ultimo", "data último", "data andamento")
-    c_org = col("órgão", "orgao", "local")
-    c_link = col("inteiro teor", "link")
-    out = []
+    c_id = col("nome", "identificação", "identificacao", "proposição", "proposicao",
+               conter=("identifica",))
+    c_sigla, c_num, c_ano = col("sigla"), col("número", "numero"), col("ano")
+    c_em = col("ementa", conter=("ementa",))
+    c_aut = col("autor(res)", "autor", "autores", "autoria", conter=("autor",))
+    c_rel = col("último relator", "ultimo relator", "relator", "relatoria", conter=("relator",))
+    c_and = col("última tramitação", "ultima tramitacao", "último andamento", "ultimo andamento",
+                "andamento", conter=("último andamento", "ultimo andamento", "tramita", "andamento"),
+                evitar=("data",))
+    c_dt = col("data última tramitação", "data ultima tramitacao", "data do último andamento",
+               "data do ultimo andamento", "data último andamento", "data andamento",
+               conter=("data última", "data ultima", "data do último", "data do ultimo", "data andamento"))
+    c_org = col("comissão/local", "comissao/local", "local", "órgão", "orgao",
+                conter=("comiss", "local", "órgão", "orgao"))
+    c_org_casa = col("órgão", "orgao")
+    c_link = col("link da proposição", "link da proposicao", "inteiro teor", "link",
+                 conter=("inteiro teor", "link"))
+
+    out, vistos = [], set()
     for _, r in df.iterrows():
-        ident = str(r.get(c_id, "")).strip() if c_id else ""
+        ident = _limpar_celula(r.get(c_id, "")) if c_id else ""
+        if not ident and c_sigla and c_num and c_ano:
+            sig, num, ano = _limpar_celula(r.get(c_sigla)), _limpar_celula(r.get(c_num)), _limpar_celula(r.get(c_ano))
+            if sig and num and ano:
+                ident = f"{sig} {num}/{ano}"
         if not ident:
             continue
-        out.append({"proposicao": ident, "ementa": r.get(c_em, "") if c_em else "",
-                    "autor": r.get(c_aut, "") if c_aut else "", "relator": r.get(c_rel, "") if c_rel else "",
-                    "data": r.get(c_dt, "") if c_dt else "", "orgao": r.get(c_org, "") if c_org else "",
-                    "andamento": r.get(c_and, "") if c_and else "", "link": r.get(c_link, "") if c_link else ""})
+        link = _limpar_celula(r.get(c_link, "")) if c_link else ""
+        chave = (re.sub(r"\s+", " ", ident).upper(), link)
+        if chave in vistos:
+            continue
+        vistos.add(chave)
+        org = _limpar_celula(r.get(c_org, "")) if c_org else ""
+        if not org and c_org_casa and c_org_casa != c_org:
+            org = _limpar_celula(r.get(c_org_casa, ""))
+        aut = _autor_datapolicy(_limpar_celula(r.get(c_aut, ""))) if c_aut else ""
+        out.append({
+            "proposicao": ident,
+            "ementa": _limpar_celula(r.get(c_em, "")) if c_em else "",
+            "autor": aut,
+            "relator": _limpar_celula(r.get(c_rel, "")) if c_rel else "",
+            "data": _data_mov_br(_limpar_celula(r.get(c_dt, ""))) if c_dt else "",
+            "orgao": org,
+            "andamento": _limpar_celula(r.get(c_and, "")) if c_and else "",
+            "link": link,
+        })
     return out
 
 

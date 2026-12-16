@@ -214,7 +214,7 @@ def _secao_andamento(INI, FIM, area: str, CLIS: list[str], props: list[dict]) ->
     """Mostra o andamento da semana das proposições acompanhadas e devolve {cliente: [movs]}."""
     secao("Andamento das demais proposições", cor="#192D4E", menor=True,
           explicacao="Tramitação da semana, nas APIs da Câmara e do Senado, das proposições que cada cliente acompanha "
-                     "(lista da Matriz do Inteligov, mais as novas proposições do doc). No ISG vem marcado o que a "
+                     "(lista de acompanhamento do monitoramento, mais as novas proposições do doc). No ISG vem marcado o que a "
                      "equipe manda: designação de relatoria, parecer, aprovação, remessa à outra Casa, sanção. IU e "
                      "FMCSV não costumam receber este bloco e vêm desmarcados; marque o que deve entrar. Prazo, "
                      "despacho e apensação ficam embaixo, desmarcados para todos.")
@@ -262,7 +262,7 @@ def _secao_andamento(INI, FIM, area: str, CLIS: list[str], props: list[dict]) ->
             for m, quem in rot:
                 _bloco_andamento(m, area, quem)
     with st.popover("Incluir proposição na lista", icon=":material/add:"):
-        st.caption("Para acompanhar uma proposição que não está na Matriz do Inteligov do cliente. Ela entra na lista "
+        st.caption("Para acompanhar uma proposição que não está na lista do DataPolicy do cliente. Ela entra na lista "
                    "e passa a aparecer aqui quando andar.")
         nova = st.text_input("Proposição", placeholder="PL 3041/2023", key="edu_nova_prop")
         cli_nova = st.pills("Clientes", CLIS, default=CLIS, selection_mode="multi", key="edu_nova_cli")

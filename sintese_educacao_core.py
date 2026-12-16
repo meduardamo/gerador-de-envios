@@ -74,7 +74,7 @@ def _autor(txt: str) -> str:
 
 
 def _link_publico(url: str) -> str:
-    """Link de proposição só se for de Câmara ou Senado (o do Inteligov pede login)."""
+    """Link de proposição só se for de Câmara ou Senado (o de plataforma fechada pede login)."""
     return url if re.search(r"camara\.leg\.br|senado\.leg\.br|congressonacional\.leg\.br", url or "") else ""
 
 
@@ -670,7 +670,7 @@ def gerar_docx(modelo: bytes, cliente: str, periodo: str, itens: list[dict], pro
 # Mesma lógica da saúde (ss.movimentacoes_semana, APIs abertas da Câmara e do Senado), com a lista
 # de ISG, IU e FMCSV numa aba própria da planilha da Agenda, para a consulta da saúde não crescer.
 ABA_ACOMP = "Acompanhadas Educação"
-INTELIGOV = {"ISG": 3421, "IU": 3648, "FMCSV": 3416}  # cliente na Matriz de monitoramento
+DATAPOLICY = {"ISG": 12067, "IU": 12065, "FMCSV": 12037}  # id do contexto no DataPolicy
 
 # Regra da equipe de educação (Bruna, 17/11/2026): entra movimentação importante, como designação
 # de relatoria, apresentação do parecer, aprovação em comissão ou no plenário.
