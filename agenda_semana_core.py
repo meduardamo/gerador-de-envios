@@ -961,20 +961,21 @@ def gerar_pacote(modelo: bytes, semana: dict, selecao: dict[str, list[str]],
 GERAL = "Todos os clientes"
 
 
-def gerar_geral(modelo: bytes, semana: dict, selecao: dict[str, list[str]],
+def gerar_geral(modelo: bytes, semana: dict, selecao: dict[str, list[str]], area: str,
                 so_ids: set[str] | None = None, atualizacao: str = "") -> tuple[str, bytes, int] | None:
-    """Um .docx com tudo o que foi marcado para algum cliente, de todas as áreas, para uso interno
-    (pedido da Leka, 16/12/2026). Cada item diz para quais clientes foi marcado. Sai sem texto de
-    abertura, que é de cada área. Mesmas regras do pacote: reunião cancelada fica fora e, na
+    """Um .docx com tudo o que foi marcado para algum cliente da área, para uso interno
+    (pedido da Leka, 16/12/2026). Cada item diz para quais clientes da área foi marcado. Sai sem
+    texto de abertura. Mesmas regras do pacote: reunião cancelada fica fora e, na
     atualização, só os itens novos e os dias que têm algum deles."""
     itens = []
     for i in semana["itens"]:
-        clis = [c for c in CLIENTES if c in selecao.get(i["id"], [])]
+        clis = [c for c in AREAS[area] if c in selecao.get(i["id"], [])]
         if clis and not i.get("situacao") and (so_ids is None or i["id"] in so_ids):
             itens.append({**i, "clientesGeral": ", ".join(clis)})
     if not itens:
         return None
     dias = [d for d in semana["dias"] if any(i["dia"] == d for i in itens)] if so_ids is not None else semana["dias"]
-    nome = nome_arquivo(GERAL, semana["dias"], atualizacao)
-    dados = gerar_docx(modelo, GERAL, semana["periodo"] + (" | Atualização" if atualizacao else ""), dias, itens)
+    titulo = f"{GERAL} de {area}"
+    nome = nome_arquivo(titulo, semana["dias"], atualizacao)
+    dados = gerar_docx(modelo, titulo, semana["periodo"] + (" | Atualização" if atualizacao else ""), dias, itens)
     return nome, dados, len(itens)

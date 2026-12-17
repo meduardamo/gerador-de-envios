@@ -704,12 +704,12 @@ if pacote_pronto:
         geral = st.session_state.get("ag_geral")
         if geral:
             nome_g, dados_g, n_g = geral
-            explica("Para uso interno, fora do zip: tudo o que a equipe marcou na semana, de todas as áreas, "
+            explica(f"Para uso interno, fora do zip: tudo o que foi marcado na semana para os clientes de {area}, "
                     "com os clientes de cada item.")
-            st.download_button(f"Todos os clientes ({n_g})", data=dados_g, file_name=nome_g,
+            st.download_button(f"Todos os clientes de {area} ({n_g})", data=dados_g, file_name=nome_g,
                                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                                icon=":material/download:", key="ag_baixar_geral",
-                               help=f"{_plural(n_g, 'item', 'itens')} no Word com todos os clientes")
+                               help=f"{_plural(n_g, 'item', 'itens')} no Word com todos os clientes de {area}")
 
 
 # ── texto de abertura e Poder Executivo ──────────────────────────────────────
@@ -1084,7 +1084,7 @@ if salvar or gerar:
                                                          abertura=abertura)
             if contagem:
                 st.session_state["ag_pacote"] = (sid, area, pacote, arquivos, contagem, atualizacao)
-                st.session_state["ag_geral"] = ag.gerar_geral(MODELO.read_bytes(), semana_toda, selecao,
+                st.session_state["ag_geral"] = ag.gerar_geral(MODELO.read_bytes(), semana_toda, selecao, area,
                                                               so_ids=novos if so_novos else None,
                                                               atualizacao=atualizacao)
             sairam = [i["titulo"] for i in itens if i.get("situacao") and _da_area(selecao.get(i["id"]), area)]
