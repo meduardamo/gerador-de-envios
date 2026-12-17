@@ -40,6 +40,8 @@ st.markdown("""<style>
 .ag-clis .r { font-size: 0.72rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #4E5A6E; margin-right: 4px; }
 .st-key-ag_entrega { background: #fff; border: 1px solid #DADAD4; border-radius: 8px; padding: 16px 20px; gap: 12px !important; }
 .st-key-ag_entrega [data-testid="stMarkdownContainer"] p { margin-bottom: 0 !important; }
+/* respiro entre o texto e os botões de baixo (o -16px do markdown é compensado) */
+.st-key-ag_entrega [data-testid="stMarkdownContainer"] p.eg-explica { margin: 6px 0 14px !important; }
 .st-key-ag_novos { min-height: 40px; justify-content: center; }
 .st-key-ag_filtro { margin: 4px 0 2px; gap: 12px !important; }
 div.st-key-ag_filtro div[data-testid="stMultiSelect"] div[data-testid="stMultiSelectTagsContainer"] { flex-wrap: wrap !important; height: auto !important; max-height: none !important; overflow: visible !important; row-gap: 4px; padding: 4px 0 !important; }
