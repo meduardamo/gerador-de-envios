@@ -666,6 +666,49 @@ def gerar_docx(modelo: bytes, cliente: str, periodo: str, itens: list[dict], pro
     return buf.getvalue()
 
 
+def nome_arquivo_geral(area: str, ini: dt.date, fim: dt.date) -> str:
+    return f"Síntese da Semana - Todos os clientes de {area} ({ini:%d.%m} a {fim:%d.%m.%Y}).docx"
+
+
+def gerar_geral(modelo: bytes, area: str, periodo: str, itens: list[dict]) -> bytes:
+    """Um .docx com todos os itens da semana dos clientes da área, para a revisão interna (pedido
+    da Leka, 18/12/2026). Cada item traz "clientes" (os da área marcados nele); se o texto muda
+    de um cliente para outro (parágrafo extra da FMCSV), cada versão sai com os seus clientes."""
+    import docx
+    doc = docx.Document(io.BytesIO(modelo))
+    P = _prototipos(doc)
+    corpo = doc.element.body
+    sect = corpo.find(f"{W}sectPr")
+    novo = lambda k: copy.deepcopy(P[k])  # noqa: E731
+    els = []
+    tit = P["titulo"]
+    list(tit.iter(f"{W}t"))[-1].text = f"Todos os clientes de {area}"
+    els.append(_runs(novo("data"), [(periodo, None)], doc))
+    for sec in SECOES:
+        doses = [i for i in itens if i["secao"] == sec]
+        if not doses:
+            continue
+        els.append(_runs(novo("secao"), [(sec, None)], doc))
+        for it in doses:
+            versoes: dict[tuple[str, ...], list[str]] = {}
+            for c in it["clientes"]:
+                versoes.setdefault(tuple(paragrafos_do_cliente(it, c)), []).append(CLIENTES[c]["titulo"])
+            for pars, clis in versoes.items():
+                els.append(_runs(novo("item"), [(it["titulo"], it["url"] or None)], doc, link_proprio=True))
+                for par in pars:
+                    els.append(_runs(novo("par"), _partes_paragrafo(par, it["documentos"]), doc))
+                els.append(_runs(novo("par"), [("Clientes: " + ", ".join(clis), None)], doc))
+    filhos = list(corpo)
+    for child in filhos[filhos.index(tit) + 1:]:
+        if child is not sect:
+            corpo.remove(child)
+    for el in els:
+        sect.addprevious(el)
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
 # ─── Andamento das demais proposições (lista na aba "Acompanhadas Educação") ─
 # Mesma lógica da saúde (ss.movimentacoes_semana, APIs abertas da Câmara e do Senado), com a lista
 # de ISG, IU e FMCSV numa aba própria da planilha da Agenda, para a consulta da saúde não crescer.

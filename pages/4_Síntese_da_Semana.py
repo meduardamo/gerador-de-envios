@@ -1788,9 +1788,9 @@ with st.container(horizontal=True, vertical_alignment="center", key="sx_acoes"):
         geral = SS.get("sint_geral")
         if geral:
             nome_g, dados_g, n_g = geral
-            st.download_button(f"Todos os clientes ({n_g})", dados_g, file_name=nome_g, mime=DOCX,
+            st.download_button(f"{ss.GERAL} ({n_g})", dados_g, file_name=nome_g, mime=DOCX,
                                icon=":material/download:", key="sx_baixar_geral",
-                               help="Para revisão interna, fora do zip: todos os bullets da semana em um Word só, "
+                               help="Para revisão interna, fora do zip: todos os bullets da semana dos clientes de Saúde em um Word só, "
                                     "na ordem da Divisão, cada um uma vez, com os clientes que recebem. "
                                     "As correções voltam para cá pelo Editar de cada notícia.")
 

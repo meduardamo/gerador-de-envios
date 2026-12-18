@@ -2426,7 +2426,7 @@ def gerar_docx(modelo: bytes, cliente: str, periodo: str, bullets: list[dict],
     return buf.getvalue()
 
 
-GERAL = "Todos os clientes"
+GERAL = "Todos os clientes de Saúde"
 
 
 def nome_arquivo_geral(ini: dt.date, fim: dt.date) -> str:

@@ -33,7 +33,7 @@ AREAS = {"Educação": ["ISG", "IU"], "Primeira Infância": ["FMCSV"]}  # mesma 
 NOME_SECAO = {"CENÁRIO ELEITORAL": "Cenário eleitoral", "LEGISLATIVO": "Legislativo", "EXECUTIVO": "Executivo",
               "JUDICIÁRIO": "Judiciário", "NOTÍCIAS": "Notícias", "DIÁRIO OFICIAL DA UNIÃO": "Diário Oficial da União"}
 CHAVES = ("edu_doc", "edu_doc_ref", "edu_cache", "edu_erros", "edu_arquivos", "edu_emails", "edu_assin",
-          "edu_semana", "edu_link", "edu_acomp_doc")
+          "edu_semana", "edu_link", "edu_acomp_doc", "edu_geral")
 PREFIXOS = ("ei_", "ep_", "ed_", "ea_", "wei_", "wep_", "wed_", "wea_")
 _ABRIR = {"f": None}  # abre a aba "Acompanhadas Educação"; vem da página (credencial do Google)
 
@@ -622,6 +622,15 @@ def render(INI: dt.date, FIM: dt.date, gemini_key: str, gemini_modelo: str, past
                 arquivos.update(ss.docx_para_pdf({se.nome_arquivo(c, INI, FIM): arquivos[se.nome_arquivo(c, INI, FIM)]
                                                   for c in feitos}, str(FONTES)))
         SS["edu_arquivos"], SS["edu_emails"] = arquivos, emails
+        if len(CLIS) > 1:  # área de um cliente só: o Word dele já é o de todos
+            geral = [{**_editado(it), "clientes": [c for c in _clientes(it) if c in CLIS]}
+                     for it in itens if any(c in CLIS for c in _clientes(it)) and _pars(it)]
+            if geral:
+                modelo_g = (MODELOS / se.CLIENTES[CLIS[0]]["modelo"]).read_bytes()
+                SS.setdefault("edu_geral", {})[area] = (se.nome_arquivo_geral(area, INI, FIM),
+                                                        se.gerar_geral(modelo_g, area, periodo, geral), len(geral))
+            else:
+                (SS.get("edu_geral") or {}).pop(area, None)
         for c in feitos:
             assin[c] = atual[c]
         st.rerun()
@@ -657,6 +666,13 @@ def render(INI: dt.date, FIM: dt.date, gemini_key: str, gemini_modelo: str, past
                     if corpo:
                         with c2, st.popover("Ver email", icon=":material/mail:"):
                             _popover_email(corpo, f"edu_{k}")
+        geral = (SS.get("edu_geral") or {}).get(area)
+        if geral:
+            nome_g, dados_g, n_g = geral
+            st.download_button(f"Todos os clientes de {area} ({n_g})", dados_g, file_name=nome_g, mime=DOCX,
+                               icon=":material/download:", key="edu_baixar_geral", on_click="ignore",
+                               help=f"Para revisão interna: todos os itens da semana dos clientes de {area} em um Word só, "
+                                    "cada um uma vez, com os clientes que recebem.")
         if not any(se.nome_arquivo(c, INI, FIM).replace(".docx", ".pdf") in arqs for c in montados):
             st.markdown('<p class="sx-nota">O PDF não está disponível neste servidor; baixe o Word e exporte pelo Word ou pelo Docs.</p>',
                         unsafe_allow_html=True)
