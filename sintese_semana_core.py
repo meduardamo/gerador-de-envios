@@ -2426,6 +2426,60 @@ def gerar_docx(modelo: bytes, cliente: str, periodo: str, bullets: list[dict],
     return buf.getvalue()
 
 
+GERAL = "Todos os clientes"
+
+
+def nome_arquivo_geral(ini: dt.date, fim: dt.date) -> str:
+    return f"Síntese da Semana - {GERAL} ({ini:%d.%m} a {fim:%d.%m.%Y}).docx"
+
+
+def rotulo_clientes(clientes: list[tuple[str, str]]) -> str:
+    """[(cliente, seção)] -> "IEPS, Vital (Executivo); IDEC (Defesa do Consumidor)"."""
+    por_sec: dict[str, list[str]] = {}
+    for c, sec in clientes:
+        por_sec.setdefault(sec, []).append(CLIENTES[c]["titulo"])
+    return "; ".join(f"{', '.join(dict.fromkeys(cs))} ({sec})" if sec else ", ".join(dict.fromkeys(cs))
+                     for sec, cs in por_sec.items())
+
+
+def gerar_geral(modelo: bytes, periodo: str, temas: list[tuple[str, list[dict]]]) -> bytes:
+    """Um .docx com todos os bullets da semana, uma vez por texto, com os clientes de cada um, para a
+    revisão interna (pedido da Leka, 18/12/2026). `temas` = [(tema, [bullet])], na ordem da Divisão;
+    cada bullet traz titulo, texto, documentos, url e clientes [(cliente, seção)]. O título leva o link
+    da notícia, para conferir a fonte."""
+    import docx
+    doc = docx.Document(io.BytesIO(modelo))
+    P = _prototipos(doc)
+    corpo = doc.element.body
+    sect = corpo.find(f"{W}sectPr")
+    els = []
+
+    def add_par(nome, partes):
+        els.append(_set_texto(copy.deepcopy(P[nome]._p), partes, doc))
+
+    add_par("titulo", [(f"SÍNTESE SEMANAL: {GERAL.upper()}", False, None)])
+    add_par("data", [(periodo, False, None)])
+    for tema, itens in temas:
+        if not itens:
+            continue
+        add_par("secao", [(tema.upper(), False, None)])
+        for b in itens:
+            partes = _partes_bullet(b)
+            if b.get("url"):  # partes[1] é o título
+                partes[1] = (partes[1][0], True, b["url"])
+            add_par("bullet", partes)
+            add_par("bullet", [("Clientes: ", True, None), (rotulo_clientes(b["clientes"]), False, None)])
+    filhos = list(corpo)
+    for child in filhos[filhos.index(P["titulo"]._p):]:
+        if child is not sect:
+            corpo.remove(child)
+    for el in els:
+        sect.addprevious(el)
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
 def _tirar_coluna_cliente(tbl):
     """O modelo tem a coluna CLIENTE (uso interno); na síntese ela sai."""
     linhas = tbl.findall(f"{W}tr")

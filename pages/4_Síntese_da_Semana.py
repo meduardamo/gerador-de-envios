@@ -1724,6 +1724,57 @@ for c, tab in zip(abas, tabs):
                   valor=_dou_padrao(a), editar=_editar_dou)
 
 
+def _bullets_por_tema() -> list[tuple[str, list[dict]]]:
+    """Para o Word com todos os clientes: os bullets ligados, na ordem da vista por tema (temas da
+    Divisão, audiências, fora da Divisão), um por texto, com os clientes que recebem cada um."""
+    def _u(url: str) -> str:
+        return ss.normalizar_url(url or "")
+
+    def _sec(c: str, sec: str) -> str:
+        return sec if c == "IDEC" else f"Destaques {sec}"
+
+    vistas = {}
+    for n in nots_validas:
+        if _u(n["url"]):
+            vistas.setdefault(_u(n["url"]), n)
+    por_url, soltos = {}, []
+    for c in abas:
+        for i, b in enumerate(bullets[c]):
+            if not SS.get(f"sb_{c}_{i}_on", True):
+                continue
+            item = {**b, "titulo": SS.get(f"sb_{c}_{i}_t", b["titulo"]), "texto": SS.get(f"sb_{c}_{i}_x", b["texto"]),
+                    "c": c}
+            u = _u(b.get("url"))
+            (por_url.setdefault(u, []) if u in vistas else soltos).append(item)
+
+    def _juntar(itens: list[dict]) -> list[dict]:
+        versoes: dict[tuple[str, str], dict] = {}
+        for it in itens:
+            v = versoes.setdefault((it["titulo"], it["texto"]), {**it, "clientes": []})
+            v["clientes"].append((it["c"], _sec(it["c"], it["secao"])))
+        return list(versoes.values())
+
+    temas: dict[str, list[dict]] = {}
+    for u, n in vistas.items():
+        if u in por_url:
+            temas.setdefault(n.get("secao", "") or "Sem tema", []).extend(_juntar(por_url[u]))
+    auds = {}
+    for c in abas:
+        for ka, a in _auds_de(c):
+            if SS.get(f"{ka}_on", _aud_padrao(a)):
+                auds.setdefault((a["titulo"], a["url"]), []).append(
+                    {**a, "titulo": SS.get(f"{ka}_t", a["titulo"]), "texto": SS.get(f"{ka}_x", a["texto"]), "c": c})
+    saida = list(temas.items())
+    if auds:
+        saida.append(("Audiências públicas", [v for its in auds.values() for v in _juntar(its)]))
+    if soltos:
+        por_link: dict[str, list[dict]] = {}
+        for it in soltos:
+            por_link.setdefault(_u(it.get("url")) or f"sem-link-{id(it)}", []).append(it)
+        saida.append(("Fora da Divisão", [v for its in por_link.values() for v in _juntar(its)]))
+    return saida
+
+
 # ========= 3. WORD, PDF E EMAIL =========
 secao("3. Word, PDF e email", cor="#962E4D", info="Síntese: o Word completo. Anexo: novas proposições, movimentações e DOU, "
       "o arquivo do botão do email (em Word e em PDF). Email: o corpo pronto para copiar e colar no Wix, com os links.")
@@ -1734,6 +1785,14 @@ with st.container(horizontal=True, vertical_alignment="center", key="sx_acoes"):
     if arqs and not gerar:
         st.download_button("Baixar tudo (.zip)", ss.pacote_zip(arqs), icon=":material/download:",
                            file_name=f"Sínteses {INI:%d.%m} a {FIM:%d.%m.%Y}.zip", mime="application/zip")
+        geral = SS.get("sint_geral")
+        if geral:
+            nome_g, dados_g, n_g = geral
+            st.download_button(f"Todos os clientes ({n_g})", dados_g, file_name=nome_g, mime=DOCX,
+                               icon=":material/download:", key="sx_baixar_geral",
+                               help="Para revisão interna, fora do zip: todos os bullets da semana em um Word só, "
+                                    "na ordem da Divisão, cada um uma vez, com os clientes que recebem. "
+                                    "As correções voltam para cá pelo Editar de cada notícia.")
 
 if gerar:
     arquivos, emails = {}, {}
@@ -1765,6 +1824,9 @@ if gerar:
     if ss.pdf_disponivel():
         with st.spinner("Convertendo para PDF..."):
             arquivos.update(ss.docx_para_pdf({k: v for k, v in arquivos.items() if k.endswith(".docx")}, str(FONTES)))
+    temas_g = _bullets_por_tema()
+    n_g = sum(len(its) for _, its in temas_g)
+    SS["sint_geral"] = (ss.nome_arquivo_geral(INI, FIM), ss.gerar_geral(MODELO.read_bytes(), PERIODO, temas_g), n_g) if n_g else None
     SS["sint_arquivos"], SS["sint_emails"] = arquivos, emails
     st.rerun()
 
