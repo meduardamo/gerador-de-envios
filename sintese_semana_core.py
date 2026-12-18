@@ -27,19 +27,19 @@ import requests
 # ─── Clientes e matriz temática ──────────────────────────────────────────────
 # Matriz do último prompt do NotebookLM (Mayara, 22/10/2026), uma linha por tema.
 MATRIZ_TXT = """
-Saúde mental: Cactus, IEPS, Umane, Vital.
+Saúde mental: Cactus, Umane, Vital.
 Saúde mental de crianças e adolescentes: Cactus, Infinis.
 Saúde mental de meninas e mulheres: Cactus.
 Saúde mental nas escolas, Programa Saúde na Escola e Política Nacional de Atenção Psicossocial nas Comunidades Escolares: Cactus.
 Saúde mental nas eleições e programas de governo: Cactus.
 Participação e protagonismo juvenil: Cactus, Infinis.
 Bullying: Cactus.
-Bets e saúde mental: Cactus, IEPS, Umane, Vital.
-Publicidade de bets: IEPS, Vital.
+Bets e saúde mental: Cactus, Umane, Vital.
+Publicidade de bets: Vital.
 Comunidades terapêuticas: Cactus.
 Casamento infantil, união precoce e idade núbil: UNFPA.
 Reforma do Código Civil: UNFPA, Coletivo.
-Direitos de crianças e adolescentes e proteção integral: UNFPA, Infinis, IEPS, Cactus.
+Direitos de crianças e adolescentes e proteção integral: UNFPA, Infinis, Cactus.
 Direitos das mulheres: UNFPA, Coletivo, Vital.
 Direitos sexuais e reprodutivos: UNFPA, Coletivo.
 Saúde sexual e reprodutiva: UNFPA, Coletivo.
@@ -53,21 +53,20 @@ Alienação parental: Coletivo.
 Laicidade do Estado: Coletivo.
 Representatividade feminina: Coletivo.
 Redução da maioridade penal: UNFPA, Infinis.
-ECA Digital e proteção de crianças e adolescentes no ambiente digital: Cactus, IDEC, IEPS, Infinis, Vital.
+ECA Digital e proteção de crianças e adolescentes no ambiente digital: Cactus, IDEC, Infinis, Vital.
 Regulamentação e responsabilização de plataformas, proteção de dados e direitos digitais: IDEC.
 Telemarketing abusivo: IDEC.
 Medicamentos e precificação de medicamentos: IDEC.
 Infraestruturas públicas digitais, Pix e gov.br: IDEC.
 Democratização do acesso à internet: IDEC.
-SUS, fortalecimento, regionalização, gestão, planejamento e financiamento: IEPS, Umane.
-Atenção Primária à Saúde: IEPS, Umane.
-Emendas parlamentares na saúde: IEPS.
-Qualidade dos serviços e segurança do paciente: IEPS, Umane.
-Força de trabalho, formação médica, residência, Profimed e Enamed: IEPS, ASBAI.
+SUS, fortalecimento, regionalização, gestão, planejamento e financiamento: Umane.
+Atenção Primária à Saúde: Umane.
+Qualidade dos serviços e segurança do paciente: Umane.
+Força de trabalho, formação médica, residência, Profimed e Enamed: ASBAI.
 Acesso à atenção especializada e Agora Tem Especialistas: ASBAI.
-Saúde digital, dados, informação e inteligência em saúde: IDEC, IEPS, Umane, Vital.
-Equidade, desigualdades e acesso à saúde: IEPS, Umane.
-Avaliação de políticas públicas e saúde baseada em evidências: IEPS, Umane.
+Saúde digital, dados, informação e inteligência em saúde: IDEC, Umane, Vital.
+Equidade, desigualdades e acesso à saúde: Umane.
+Avaliação de políticas públicas e saúde baseada em evidências: Umane.
 Saúde em áreas remotas: Umane.
 Alergia e imunologia, imunodeficiências e anafilaxia: ASBAI.
 Medicamentos, tratamentos e tecnologias para doenças alérgicas e imunológicas no SUS: ASBAI.
@@ -112,7 +111,6 @@ CLIENTES = {
     "Cactus":     {"titulo": "Cactus", "datapolicy": 12041, "dou": "Cactus"},
     "UNFPA":      {"titulo": "UNFPA", "datapolicy": 12055, "dou": "UNFPA"},
     "IDEC":       {"titulo": "IDEC", "datapolicy": 12045, "dou": "IDEC"},
-    "IEPS":       {"titulo": "IEPS", "datapolicy": 12047, "dou": "IEPS"},
     "Vital":      {"titulo": "Vital Strategies", "datapolicy": 12059, "dou": "Vital Strategies"},
     "Umane":      {"titulo": "Umane", "datapolicy": 12057, "dou": "Umane"},
     "Infinis":    {"titulo": "Infinis", "datapolicy": 12049, "dou": "Infinis"},
@@ -158,7 +156,15 @@ def secoes_do_cliente(cliente: str) -> list[str]:
     return AREAS_IDEC if cliente == "IDEC" else SECOES_PADRAO
 
 
+EX_CLIENTES = {"IEPS"}  # saiu em 18/12/2026; o nome ainda aparece no material da equipe
+
+
 def cliente_da_celula(txt: str) -> list[tuple[str, bool]]:
+    """Clientes atuais da célula; nome de quem saiu (EX_CLIENTES) é reconhecido e descartado."""
+    return [x for x in _celula_bruta(txt) if x[0] not in EX_CLIENTES]
+
+
+def _celula_bruta(txt: str) -> list[tuple[str, bool]]:
     """'IDEC, IEPS, Vital?' -> [('IDEC', False), ('IEPS', False), ('Vital', True)] (True = com dúvida)."""
     out = []
     # "todos" só vale em célula feita só de nomes; em frase corrida ("..., todos, ...") é texto
@@ -234,23 +240,23 @@ def extrair_clientes_dou(txt: str) -> tuple[list[tuple[str, bool]], str]:
     """Extrai clientes e dúvidas de texto e retorna (clientes, texto_sem_marcação)."""
     m = re.search(r"(?:clientes?|para)\s*[:=]\s*([^\n\r]+)", txt, re.I)
     if m:
-        clis = cliente_da_celula(m.group(1))
+        clis = _celula_bruta(m.group(1))
         if clis:
             limpo = re.sub(r"\s*(?:clientes?|para)\s*[:=]\s*[^\n\r]+", "", txt, flags=re.I).strip()
             return clis, limpo
     m_colch = re.search(r"\[([^\]]+)\]\s*$", txt)
     if m_colch:
-        clis = cliente_da_celula(m_colch.group(1))
+        clis = _celula_bruta(m_colch.group(1))
         if clis:
             limpo = txt[:m_colch.start()].strip()
             return clis, limpo
     m_par = re.search(r"\(([^)]+)\)\s*$", txt)
     if m_par:
-        clis = cliente_da_celula(m_par.group(1))
+        clis = _celula_bruta(m_par.group(1))
         if clis:
             limpo = txt[:m_par.start()].strip()
             return clis, limpo
-    clis = cliente_da_celula(txt)
+    clis = _celula_bruta(txt)
     return clis, txt
 
 
@@ -272,10 +278,10 @@ def _so_clientes(t: str) -> list[tuple[str, bool]]:
         parte = parte.strip()
         if not parte:
             continue
-        cl = cliente_da_celula(parte)
+        cl = _celula_bruta(parte)
         if not cl:
             pals = parte.split()
-            cl = [x for w in pals for x in cliente_da_celula(w)]
+            cl = [x for w in pals for x in _celula_bruta(w)]
             if len(cl) != len(pals):
                 return []
         for x in cl:
@@ -335,7 +341,7 @@ def parse_ato_dou_item(cabecalho: str, resumo: str = "", orgao_padrao: str = "",
     pub_txt = m_pub.group(1) if m_pub else ""
     data_obj = _data_flex(pub_txt) if pub_txt else None
     orgao_txt = ""
-    if len(partes) >= 3 and not cliente_da_celula(partes[2]):
+    if len(partes) >= 3 and not _celula_bruta(partes[2]):
         orgao_txt = partes[2]
     elif orgao_padrao:
         orgao_txt = orgao_padrao
@@ -344,7 +350,7 @@ def parse_ato_dou_item(cabecalho: str, resumo: str = "", orgao_padrao: str = "",
     for p in reversed(partes[1:]):
         if re.match(r"Publicado", p, re.I):
             continue
-        clis = cliente_da_celula(p)
+        clis = _celula_bruta(p)
         if clis:
             break
     resumo = resumo or resumo_hifen
@@ -414,7 +420,7 @@ def _ler_dou_docx(d, rels) -> list[dict]:
                     m_url = re.search(r"https?://\S+", ato_txt)
                     if m_url:
                         link = m_url.group(0).rstrip(".,;)>]")
-                clis = cliente_da_celula(pega("cliente"))
+                clis = _celula_bruta(pega("cliente"))
                 if not clis:
                     continue
                 data_val = _data_flex(pega("data"))
@@ -492,6 +498,8 @@ def _ler_dou_docx(d, rels) -> list[dict]:
                 ultimo_ato["clientes"] = clis
             ultimo_ato["resumo"] = re.sub(r"^[●·•\u200b\s]+", "", limpo)
 
+    for a in out:  # quem saiu (EX_CLIENTES) é reconhecido na leitura e sai aqui
+        a["clientes"] = [x for x in a["clientes"] if x[0] not in EX_CLIENTES]
     return [a for a in out if a["clientes"]]
 
 
@@ -528,7 +536,7 @@ def _ler_dou_pdf(doc) -> list[dict]:
                     ato_txt = pega("ato")
                     if not ato_txt:
                         continue
-                    clis = cliente_da_celula(pega("cliente"))
+                    clis = _celula_bruta(pega("cliente"))
                     if not clis:
                         continue
                     data_val = _data_flex(pega("data"))
@@ -617,6 +625,8 @@ def _ler_dou_pdf(doc) -> list[dict]:
                     ultimo_ato["resumo"] = re.sub(r"^[●·•\u200b\s]+", "", limpo)
                     bloco_resumo = (n_pg, n_b)
 
+    for a in out:  # quem saiu (EX_CLIENTES) é reconhecido na leitura e sai aqui
+        a["clientes"] = [x for x in a["clientes"] if x[0] not in EX_CLIENTES]
     return [a for a in out if a["clientes"]]
 
 

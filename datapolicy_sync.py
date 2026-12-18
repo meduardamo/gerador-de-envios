@@ -40,7 +40,7 @@ _APELIDOS_CTX = {
     "cactus": "Cactus",
     "unfpa": "UNFPA",
     "idec": "IDEC",
-    "ieps": "IEPS",
+    "ieps": "IEPS",  # saiu em 18/12/2026: reconhecer para a linha ser descartada, não cair no cliente do arquivo
     "vital": "Vital",
     "vital strategies": "Vital",
     "umane": "Umane",

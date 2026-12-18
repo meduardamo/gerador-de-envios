@@ -32,7 +32,7 @@ import requests
 
 # Cada equipe vê na página só os clientes da sua área. A pauta coletada é a mesma para todas.
 AREAS = {
-    "Saúde": ["IEPS", "Vital", "Umane", "IDEC", "Infinis", "UNFPA", "Coletivo"],
+    "Saúde": ["Vital", "Umane", "IDEC", "Infinis", "UNFPA", "Coletivo"],
     "Educação": ["ISG", "IU", "Lemann", "MegaEdu", "Fundação Itaú"],
     "Primeira Infância": ["FMCSV"],
     "Esporte": ["REMS"],

@@ -928,10 +928,12 @@ noticias = SS.get("sint_noticias")
 if noticias is None:
     _parar()
 for c, e in SS.get("sint_erros", {}).items():
+    if c not in ss.CLIENTES:  # rodada gravada antes de o cliente sair
+        continue
     st.error(f"{ss.CLIENTES[c]['titulo']}: {e}")
 
 clipping = ss.clipping_por_cliente(noticias)
-bullets = SS.get("sint_bullets", {})
+bullets = {c: b for c, b in SS.get("sint_bullets", {}).items() if c in ss.CLIENTES}
 abas = [c for c in bullets]
 if not abas:
     _parar()
