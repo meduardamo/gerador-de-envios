@@ -484,11 +484,11 @@
   }
  ],
  "erros": [
-  "Câmara: HTTPSConnectionPool(host='dadosabertos.camara.leg.br', port=443): Max retries exceeded with url: /api/v2/eventos?dataInicio=2026-12-21&dataFim=2026-12-25&itens=100&ordem=ASC&ordenarPor=dataHoraInicio (Caused by ConnectTimeoutError(<HTTPSConnection(host='dadosabertos.camara.leg.br', port=443) at 0x7fe78bf0edb0>, 'Connection to dadosabertos.camara.leg.br timed out. (connect timeout=30)')) (mantida a pauta da coleta de 21/12 07:45)",
-  "Senado (comissões): HTTPSConnectionPool(host='legis.senado.leg.br', port=443): Max retries exceeded with url: /dadosabertos/comissao/agenda/20261221/20261225.json (Caused by ConnectTimeoutError(<HTTPSConnection(host='legis.senado.leg.br', port=443) at 0x7fe78acdca40>, 'Connection to legis.senado.leg.br timed out. (connect timeout=30)')) (mantida a pauta da coleta de 21/12 07:45)",
-  "Senado (plenário): HTTPSConnectionPool(host='legis.senado.leg.br', port=443): Max retries exceeded with url: /dadosabertos/plenario/agenda/dia/20261221.json (Caused by ConnectTimeoutError(<HTTPSConnection(host='legis.senado.leg.br', port=443) at 0x7fe78acdfb00>, 'Connection to legis.senado.leg.br timed out. (connect timeout=30)')) (mantida a pauta da coleta de 21/12 07:45)"
+  "Câmara: HTTPSConnectionPool(host='dadosabertos.camara.leg.br', port=443): Max retries exceeded with url: /api/v2/eventos?dataInicio=2026-12-21&dataFim=2026-12-25&itens=100&ordem=ASC&ordenarPor=dataHoraInicio (Caused by ConnectTimeoutError(<HTTPSConnection(host='dadosabertos.camara.leg.br', port=443) at 0x7f1cea65cd40>, 'Connection to dadosabertos.camara.leg.br timed out. (connect timeout=30)')) (mantida a pauta da coleta de 21/12 09:00)",
+  "Senado (comissões): HTTPSConnectionPool(host='legis.senado.leg.br', port=443): Max retries exceeded with url: /dadosabertos/comissao/agenda/20261221/20261225.json (Caused by ConnectTimeoutError(<HTTPSConnection(host='legis.senado.leg.br', port=443) at 0x7f1ce9f68bc0>, 'Connection to legis.senado.leg.br timed out. (connect timeout=30)')) (mantida a pauta da coleta de 21/12 09:00)",
+  "Senado (plenário): HTTPSConnectionPool(host='legis.senado.leg.br', port=443): Max retries exceeded with url: /dadosabertos/plenario/agenda/dia/20261221.json (Caused by ConnectTimeoutError(<HTTPSConnection(host='legis.senado.leg.br', port=443) at 0x7f1ce9f6b5c0>, 'Connection to legis.senado.leg.br timed out. (connect timeout=30)')) (mantida a pauta da coleta de 21/12 09:00)"
  ],
- "coletadoEm": "21/12 09:00",
+ "coletadoEm": "21/12 14:00",
  "idsSegunda": [
   "CD-85806-2664801",
   "CD-85785-2667466",
